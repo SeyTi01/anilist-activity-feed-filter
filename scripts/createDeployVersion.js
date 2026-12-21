@@ -1,24 +1,15 @@
-const fs = require('fs');
+const fs = require('node:fs');
+const path = require('node:path');
+const { version } = require('../package.json');
 
-const inputFilePath = '../src/activityFeedFilter.user.js';
-const outputFilePath = '../out/activityFeedFilter.user.js';
+const root = path.resolve(__dirname, '..');
+const filename = 'activityFeedFilter.user.js';
+const source = fs.readFileSync(path.join(root, 'src', filename), 'utf8').replace(/\r\n/g, '\n');
+const marker = source.indexOf('// Node test exports');
+if (marker < 0 || source.match(/^\/\/ @version\s+(\S+)/m)?.[1] !== version) {
+    throw new Error('Check the Node test exports marker and userscript version.');
+}
 
-fs.readFile(inputFilePath, 'utf8', (err, data) => {
-    if (err) {
-        console.error('Error reading input file:', err);
-    } else {
-        const modifiedCode = data
-            .replace(/if \(require\.main === module\) \{[\s\S]*?initializeApp\(\);[\s\S]*?}/, 'initializeApp();')
-            .replace(/module\.exports = \{[^{}]*};/, '')
-            .replace(/\/\/\s*noinspection.*(\r\n|\r|\n)/g, '')
-            .trim() + '\n';
-
-        fs.writeFile(outputFilePath, modifiedCode, 'utf8', (err) => {
-            if (err) {
-                console.error('Error writing output file:', err);
-            } else {
-                console.log('Code has been modified and saved to the output file.');
-            }
-        });
-    }
-});
+const output = source.slice(0, marker) + 'initializeApp();\n';
+fs.mkdirSync(path.join(root, 'out'), { recursive: true });
+fs.writeFileSync(path.join(root, 'out', filename), output);

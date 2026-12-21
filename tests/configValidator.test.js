@@ -47,7 +47,15 @@ describe('ConfigValidator', () => {
     });
 
     const testCases = [
-        { config: validConfig, errorMessage: null }, // A valid config with no error
+        { config: validConfig, errorMessage: null },
+        {
+            config: generateMergedConfig({ options: { linkedConditions: 'images' } }),
+            errorMessage: /linkedConditions should be an array/,
+        },
+        {
+            config: generateMergedConfig({ remove: { containsStrings: [[['too deep']]] } }),
+            errorMessage: /containsStrings should only contain strings/,
+        },
 
         {
             config: generateMergedConfig({

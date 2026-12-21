@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Anilist: Activity-Feed Filter
 // @namespace    https://github.com/SeyTi01/
-// @version      1.8.5
+// @version      1.8.6
 // @description  Control the content displayed in your activity feeds
 // @author       SeyTi01
 // @match        https://anilist.co/*
@@ -33,68 +33,163 @@ const config = {
     },
 };
 
+const FILTERED = 'data-anilist-feed-filtered';
+const MAX_AUTO_PAGES = 10;
+const PAGE_TIMEOUT_MS = 15000;
+const BATCH_DELAY_MS = 150;
+
 class MainApp {
     constructor(activityHandler, uiHandler, config) {
         this.ac = activityHandler;
         this.ui = uiHandler;
         this.config = config;
-        this.URLS = {
-            home: 'https://anilist.co/home',
-            social: 'https://anilist.co/*/social',
-            profile: 'https://anilist.co/user/*/',
-            guestHome: 'https://anilist.co/social',
-        };
+        this.ui.onCancel = () => this._stopLoading();
     }
 
     initializeObserver() {
-        this.observer = new MutationObserver(this._observeMutations.bind(this));
+        // AniList keeps references to rendered cards for asynchronous updates.
+        // Leave the nodes and their own display styles under AniList's control.
+        const style = document.createElement('style');
+        style.textContent = `.activity-entry[${FILTERED}] { display: none !important; }`;
+        document.head.appendChild(style);
+
+        this.observer = new MutationObserver(records => this._update(records));
         this.observer.observe(document.body, { childList: true, subtree: true });
-    }
-
-    _observeMutations(mutations) {
-        if (this._isUrlAllowed()) {
-            mutations.forEach(mutation => mutation.addedNodes.forEach(node => this._handleAddedNode(node)));
-            this._processLoadOrReset();
-        }
-    }
-
-    _handleAddedNode(node) {
-        if (!(node instanceof HTMLElement)) {
-            return;
-        }
-
-        if (node.matches(SELECTORS.DIV.ACTIVITY)) {
-            this.ac.processActivityNode(node);
-        } else if (node.matches(SELECTORS.DIV.BUTTON)) {
-            this.ui.bindLoadMoreButton(node);
-        } else if (node.matches(SELECTORS.DIV.MARKDOWN)) {
-            const entry = node.closest(SELECTORS.DIV.ACTIVITY);
-            if (entry) this.ac.processActivityNode(entry);
-        }
-    }
-
-    _processLoadOrReset() {
-        if (this.ac.currentLoadCount < this.config.options.targetLoadCount && this.ui.userPressed) {
-            this.ui.triggerLoadMore();
-        } else {
-            this.ac._resetLoadCount();
-            this.ui.resetUIState();
-        }
+        document.addEventListener('click', event => {
+            const button = event.target.closest?.(SELECTORS.DIV.BUTTON);
+            if (!button || this.autoClick || !this.feed || !this._sameFeed()) return;
+            if (button === this._loadButton()) {
+                this._startLoading();
+                this._waitForPage();
+            }
+        }, true);
+        window.addEventListener('popstate', () => this._update([]));
+        window.addEventListener('pagehide', () => this._stopLoading());
+        this._update([]);
     }
 
     _isUrlAllowed() {
-        const allowedPatterns = Object.keys(this.URLS).filter(pattern => this.config.runOn[pattern]);
+        const { runOn } = this.config;
+        const path = window.location.pathname;
+        return (runOn.home && /^\/home\/?$/.test(path))
+            || (runOn.guestHome && /^\/social\/?$/.test(path))
+            || (runOn.profile && /^\/user\/[^/]+\/?$/.test(path))
+            || (runOn.social && /^\/(?:anime|manga)\/\d+(?:\/[^/]+)?\/social\/?$/.test(path));
+    }
 
-        return allowedPatterns.some(pattern => {
-            const regex = new RegExp(this.URLS[pattern].replace('*', '.*'));
-            return regex.test(window.location.href);
-        });
+    _sameFeed() {
+        return this.path === window.location.pathname && this.feed?.isConnected;
+    }
+
+    _update(records) {
+        const entries = new Set();
+        if (!this._sameFeed()) {
+            if (this.feed) {
+                this._stopLoading();
+                this.feed.querySelectorAll(`[${FILTERED}]`).forEach(entry => entry.removeAttribute(FILTERED));
+            }
+            this.path = window.location.pathname;
+            this.feed = this._isUrlAllowed() ? document.querySelector('.activity-feed') : null;
+            if (!this.feed) return;
+            this.initialBatch = true;
+            this.seen = new WeakSet();
+            this.feed.querySelectorAll(SELECTORS.DIV.ACTIVITY).forEach(entry => entries.add(entry));
+        } else {
+            for (const { target, addedNodes } of records) {
+                if (!this.feed.contains(target) || !addedNodes.length) continue;
+                // AniList sometimes renders the markdown after inserting the card.
+                const card = target.closest(SELECTORS.DIV.ACTIVITY);
+                if (card && !target.closest('.reply-wrap')) entries.add(card);
+                for (const node of addedNodes) {
+                    if (node.nodeType !== Node.ELEMENT_NODE) continue;
+                    if (node.matches(SELECTORS.DIV.ACTIVITY)) entries.add(node);
+                    node.querySelectorAll(SELECTORS.DIV.ACTIVITY).forEach(entry => entries.add(entry));
+                }
+            }
+        }
+
+        let receivedPage = false;
+        for (const entry of entries) {
+            if (!this.feed.contains(entry)) continue;
+            if (!this.seen.has(entry)) {
+                this.seen.add(entry);
+                receivedPage = true;
+                if (this.initialBatch) {
+                    this.initialBatch = false;
+                    this._startLoading();
+                }
+                this.batch?.add(entry);
+            }
+            this.ac.processActivityNode(entry);
+        }
+        // Only new cards can advance a load. Markdown, ads and our own
+        // controls must never acknowledge a pending request.
+        if (receivedPage && this.batch) {
+            clearTimeout(this.timer);
+            this.timer = setTimeout(() => this._continueLoading(), BATCH_DELAY_MS);
+        }
+    }
+
+    _scroller() {
+        // Media pages nest the scroller. Home and profiles place it beside the feed.
+        return this.feed.querySelector(':scope > .scroller')
+            || (this.feed.nextElementSibling?.matches('.scroller') ? this.feed.nextElementSibling : null);
+    }
+
+    _loadButton() {
+        return this._scroller()?.querySelector(SELECTORS.DIV.BUTTON)
+            || this.feed.querySelector(':scope > .load-more');
+    }
+
+    _startLoading() {
+        this._stopLoading();
+        this.batch = new Set();
+        this.remainingPages = MAX_AUTO_PAGES;
+    }
+
+    _waitForPage() {
+        this.ui.showCancelButton();
+        clearTimeout(this.timer);
+        this.timer = setTimeout(() => this._stopLoading(), PAGE_TIMEOUT_MS);
+    }
+
+    _continueLoading() {
+        const visible = [...this.batch].filter(entry => this.feed.contains(entry) && !entry.hasAttribute(FILTERED));
+        if (!this._sameFeed() || visible.length >= this.config.options.targetLoadCount || !this.remainingPages) {
+            this._stopLoading();
+            return;
+        }
+
+        const button = this._loadButton();
+        if (!button && !this._scroller()) {
+            this._stopLoading();
+            return;
+        }
+        this.remainingPages--;
+        this._waitForPage();
+        if (button) {
+            this.autoClick = true;
+            try {
+                button.click();
+            } finally {
+                this.autoClick = false;
+            }
+        } else {
+            // Between Load More buttons AniList waits for a scroll event.
+            window.dispatchEvent(new Event('scroll'));
+        }
+    }
+
+    _stopLoading() {
+        clearTimeout(this.timer);
+        this.timer = null;
+        this.batch = null;
+        this.ui.hideCancelButton();
     }
 }
 
 class ActivityHandler {
     constructor(config) {
-        this.currentLoadCount = 0;
         this.config = config;
         this.LINKED = { TRUE: 1, FALSE: 0, NONE: -1 };
 
@@ -129,7 +224,7 @@ class ActivityHandler {
             ? this._evaluateReverseConditions(node, linkedResult)
             : this._evaluateNormalConditions(node, linkedResult);
 
-        shouldRemove ? node.remove() : this.currentLoadCount++;
+        node.toggleAttribute(FILTERED, shouldRemove);
     }
 
     _evaluateLinkedConditions(node) {
@@ -228,16 +323,18 @@ class ActivityHandler {
         return node.querySelector(SELECTORS.CLASS.VIDEO) || node.querySelector(SELECTORS.SPAN.YOUTUBE);
     }
 
-    _evaluateImageRemoval(node) {
-        const img = node.querySelector(SELECTORS.CLASS.IMAGE);
+    _hasImage(node, gif) {
+        return Array.from(node.querySelectorAll(SELECTORS.CLASS.IMAGE)).some(img =>
+            /\.gif(?:[?#]|$)/i.test(img.src) === gif
+        );
+    }
 
-        return img && !img.src.includes('.gif');
+    _evaluateImageRemoval(node) {
+        return this._hasImage(node, false);
     }
 
     _evaluateGifRemoval(node) {
-        const img = node.querySelector(SELECTORS.CLASS.IMAGE);
-
-        return img && img.src.includes('.gif');
+        return this._hasImage(node, true);
     }
 
     _evaluateUncommentedRemoval(node) {
@@ -251,37 +348,9 @@ class ActivityHandler {
 
         return !likes || !likes.querySelector(SELECTORS.SPAN.COUNT);
     }
-
-    _resetLoadCount() {
-        this.currentLoadCount = 0;
-    }
 }
 
 class UIHandler {
-    constructor() {
-        this.userPressed = true;
-        this.loadMoreButton = null;
-        this.cancelButton = null;
-    }
-
-    bindLoadMoreButton(button) {
-        this.loadMoreButton = button;
-        button.addEventListener('click', () => {
-            this.userPressed = true;
-            this._startScrollTrigger();
-            this._showCancelButton();
-        });
-    }
-
-    triggerLoadMore() {
-        this.loadMoreButton?.click();
-    }
-
-    resetUIState() {
-        this.userPressed = false;
-        this._hideCancelButton();
-    }
-
     displayErrorMessage(message) {
         if (!this.errorContainer) {
             const style =
@@ -318,7 +387,7 @@ class UIHandler {
         }, 5000);
     }
 
-    _createCancelButton() {
+    showCancelButton() {
         if (this.cancelButton) {
             this.cancelButton.style.display = 'block';
             return;
@@ -339,35 +408,12 @@ class UIHandler {
         this.cancelButton.textContent = 'Cancel';
         this.cancelButton.className = 'cancel-button';
         this.cancelButton.setAttribute('style', style);
-        this.cancelButton.addEventListener('click', () => {
-            this.userPressed = false;
-            this.cancelButton.style.display = 'none';
-        });
-
+        this.cancelButton.addEventListener('click', () => this.onCancel());
         document.body.appendChild(this.cancelButton);
     }
 
-    _showCancelButton() {
-        if (this.cancelButton) {
-            this.cancelButton.style.display = 'block';
-        } else {
-            this._createCancelButton();
-        }
-    }
-
-    _hideCancelButton() {
-        if (this.cancelButton) {
-            this.cancelButton.style.display = 'none';
-        }
-    }
-
-    _startScrollTrigger() {
-        const event = new Event('scroll', { bubbles: true });
-        const interval = setInterval(() => {
-            this.userPressed
-                ? window.dispatchEvent(event)
-                : clearInterval(interval);
-        }, 100);
+    hideCancelButton() {
+        if (this.cancelButton) this.cancelButton.style.display = 'none';
     }
 }
 
@@ -403,7 +449,9 @@ class ConfigValidator {
     }
 
     _validateLinkedConditions() {
-        const linked = this._flattenArray(this._getConfigValue('options.linkedConditions'));
+        const groups = this._getConfigValue('options.linkedConditions');
+        if (!Array.isArray(groups)) return;
+        const linked = groups.flat();
         const allowed = ['uncommented', 'unliked', 'text', 'images', 'gifs', 'videos', 'containsStrings'];
         if (linked.some(cond => !allowed.includes(cond))) {
             this.errors.push(`options.linkedConditions should only contain: ${allowed.join(', ')}`);
@@ -422,7 +470,7 @@ class ConfigValidator {
         const value = this._getConfigValue(path);
         if (!Array.isArray(value)) {
             this.errors.push(`${path} should be an array`);
-        } else if (!this._flattenArray(value).every(item => typeof item === 'string')) {
+        } else if (!value.flat().every(item => typeof item === 'string')) {
             this.errors.push(`${path} should only contain strings`);
         }
     }
@@ -435,11 +483,7 @@ class ConfigValidator {
     }
 
     _getConfigValue(path) {
-        return path.split('.').reduce((obj, key) => obj[key], this.config);
-    }
-
-    _flattenArray(arr) {
-        return arr.reduce((acc, val) => acc.concat(Array.isArray(val) ? this._flattenArray(val) : val), []);
+        return path.split('.').reduce((obj, key) => obj?.[key], this.config);
     }
 }
 
@@ -449,7 +493,6 @@ const SELECTORS = {
         ACTIVITY: 'div.activity-entry',
         REPLIES: 'div.action.replies',
         LIKES: 'div.action.likes',
-        MARKDOWN: 'div.markdown'
     },
     SPAN: {
         COUNT: 'span.count',
@@ -480,8 +523,9 @@ function initializeApp() {
     mainApp.initializeObserver();
 }
 
-if (require.main === module) {
+// Node test exports
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { MainApp, ActivityHandler, UIHandler, ConfigValidator, SELECTORS };
+} else {
     initializeApp();
 }
-
-module.exports = { MainApp, ActivityHandler, UIHandler, ConfigValidator, SELECTORS: SELECTORS };

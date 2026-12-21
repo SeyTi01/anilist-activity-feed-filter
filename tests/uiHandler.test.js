@@ -3,47 +3,32 @@ const sinon = require('sinon');
 const { expect } = chai;
 const { UIHandler } = require('../src/activityFeedFilter.user');
 const { JSDOM } = require('jsdom');
-const { restore } = require('sinon');
-
-const jsdom = new JSDOM('<!doctype html><html lang="en"><body></body></html>');
-global.window = jsdom.window;
-global.document = jsdom.window.document;
-global.HTMLElement = jsdom.window.HTMLElement;
 
 describe('UIHandler', () => {
-    let uiHandler;
+    let uiHandler, dom;
 
     beforeEach(() => {
+        dom = new JSDOM('<body></body>');
+        global.document = dom.window.document;
         uiHandler = new UIHandler();
     });
 
     afterEach(() => {
-        restore();
+        dom.window.close();
+        delete global.document;
+        sinon.restore();
     });
 
-    it('should set loadMore button and handle click', () => {
-        const loadMoreButton = document.createElement('button');
-        uiHandler.bindLoadMoreButton(loadMoreButton);
-
-        expect(uiHandler.loadMoreButton).to.equal(loadMoreButton);
-
-        const simulateDomEventsSpy = sinon.spy(uiHandler, '_startScrollTrigger');
-        const showCancelSpy = sinon.spy(uiHandler, '_showCancelButton');
-
-        uiHandler.triggerLoadMore();
-
-        expect(simulateDomEventsSpy.calledOnce).to.be.true;
-        expect(showCancelSpy.calledOnce).to.be.true;
-
-        simulateDomEventsSpy.restore();
-        showCancelSpy.restore();
-    });
-
-    it('should reset the state', () => {
-        uiHandler.userPressed = true;
-        uiHandler.resetUIState();
-
-        expect(uiHandler.userPressed).to.be.false;
+    it('reuses one cancel control and listener across loads', () => {
+        uiHandler.onCancel = sinon.spy();
+        uiHandler.showCancelButton();
+        uiHandler.hideCancelButton();
+        expect(uiHandler.cancelButton.style.display).to.equal('none');
+        uiHandler.showCancelButton();
+        expect(document.querySelectorAll('.cancel-button')).to.have.length(1);
+        expect(uiHandler.cancelButton.style.display).to.equal('block');
+        uiHandler.cancelButton.click();
+        expect(uiHandler.onCancel.calledOnce).to.be.true;
     });
 
     it('should show an error message that disappears after 5 seconds', () => {

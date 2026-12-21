@@ -1,9 +1,7 @@
 const fs = require('fs');
 const jsdom = require('jsdom');
-const path = require('path');
 const { expect } = require('chai');
 const { ActivityHandler } = require('../src/activityFeedFilter.user');
-const { restore, spy } = require("sinon");
 const merge = require('lodash.merge');
 
 const TEST_DATA_PATH = './tests/data/';
@@ -29,68 +27,24 @@ describe('ActivityHandler', () => {
             remove:
                 { uncommented: false, unliked: false, text: false, images: false, gifs: false, videos: false, containsStrings: [] },
             options:
-                { targetLoadCount: 2, caseSensitive: false, linkedConditions: [], reversedConditions: false },
+                { targetLoadCount: 2, caseSensitive: false, linkedConditions: [], reverseConditions: false },
         };
 
         activityHandler = new ActivityHandler(config);
     });
 
-    afterEach(function() {
-        restore();
-    });
-
     function runTestCases(testCases) {
-        testCases.forEach((testCase) => {
-            const { htmlPath, configOptions, expectedRemove } = testCase;
+        for (const { htmlPath, configOptions, expectedRemove } of testCases) {
             const nodeType = htmlPath.split('-')[1].split('.')[0];
-
-            it(`should ${expectedRemove ? '' : 'not '}remove ${nodeType} node with config: ${JSON.stringify(configOptions)}`,
-                function(done) {
-                    fs.readFile(htmlPath, 'utf8',
-                        function(err, htmlContent) {
-                            if (err) throw err;
-
-                            merge(activityHandler.config, configOptions);
-                            const dom = new jsdom.JSDOM(htmlContent);
-                            const node = dom.window.document.body.firstChild;
-                            const removeSpy = spy(node, 'remove');
-                            activityHandler.processActivityNode(node);
-
-                            expect(removeSpy.calledOnce).to.equal(expectedRemove);
-                            done();
-                        });
-                });
-        });
-    }
-
-    // noinspection JSUnusedLocalSymbols
-    function logTestCases(testCases) {
-        testCases.forEach((testCase) => {
-            const { htmlPath, configOptions, expectedRemove } = testCase;
-            const nodeType = htmlPath.split('-')[1].split('.')[0];
-            const testMessage = `should ${expectedRemove ? '' : 'not '}remove ${nodeType} node with config: ${JSON.stringify(configOptions)}`;
-
-            it(testMessage, function(done) {
-                fs.readFile(htmlPath, 'utf8', function(err, htmlContent) {
-                    if (err) throw err;
-
-                    merge(activityHandler.config, configOptions);
-                    const dom = new jsdom.JSDOM(htmlContent);
-                    const node = dom.window.document.body.firstChild;
-                    const removeSpy = spy(node, 'remove');
-                    activityHandler.processActivityNode(node);
-
-                    if (removeSpy.calledOnce !== expectedRemove) {
-                        fs.appendFile(path.join(__dirname, 'failedAssertions.txt'), `${testMessage},\n`, (err) => {
-                            if (err) throw err;
-                            done();
-                        });
-                    } else {
-                        done();
-                    }
-                });
+            it(`should ${expectedRemove ? '' : 'not '}hide ${nodeType} with config ${JSON.stringify(configOptions)}`, () => {
+                merge(activityHandler.config, configOptions);
+                const fragment = jsdom.JSDOM.fragment(fs.readFileSync(htmlPath, 'utf8'));
+                const node = fragment.firstElementChild;
+                activityHandler.processActivityNode(node);
+                expect(fragment.firstElementChild).to.equal(node);
+                expect(node.hasAttribute('data-anilist-feed-filtered')).to.equal(expectedRemove);
             });
-        });
+        }
     }
 
     const STRING_1 = 'string1';
@@ -307,6 +261,5 @@ describe('ActivityHandler', () => {
         { htmlPath: IMAGES, configOptions: { remove: { images: true, videos: true }, options: { reverseConditions: true } }, expectedRemove: false },
     ];
 
-    // logTestCases(testCases)
     runTestCases(testCases);
 });
