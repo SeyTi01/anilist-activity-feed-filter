@@ -262,4 +262,40 @@ describe('ActivityHandler', () => {
     ];
 
     runTestCases(testCases);
+
+    for (const reverseConditions of [false, true]) {
+        const remove = { images: true, containsStrings: ['spoiler'] };
+        const options = { reverseConditions, linkedConditions: [['images', 'unliked'], ['videos', 'unliked']] };
+        const liked = '<div class="action likes"><span class="count">1</span></div>';
+
+        it(`combines overlapping groups and a standalone keyword (reverse = ${reverseConditions})`, () => {
+            const handler = new ActivityHandler({ remove, options });
+            const cases = [
+                ['ordinary post', false],
+                ['<img>' + liked, false],
+                ['<video></video>' + liked, false],
+                ['<img>', true],
+                ['<video></video>', true],
+                ['<img><video></video>', true],
+                ['spoiler' + liked, true],
+                ['<img>spoiler', true]
+            ];
+            for (const [html, match] of cases) {
+                const node = jsdom.JSDOM.fragment(`<div>${html}</div>`).firstElementChild;
+                handler.processActivityNode(node);
+                expect(node.hasAttribute('data-anilist-feed-filtered'), html)
+                    .to.equal(reverseConditions ? !match : match);
+            }
+        });
+
+        runTestCases([
+            // No active rules leave the feed alone, even in reverse mode.
+            { htmlPath: IMAGES, configOptions: { options: { reverseConditions } }, expectedRemove: false },
+            { htmlPath: IMAGES, configOptions: { options: { reverseConditions, linkedConditions: [[]] } }, expectedRemove: false },
+            // A linked keyword check still participates when its list is empty.
+            { htmlPath: IMAGES, configOptions: { options: { reverseConditions, linkedConditions: ['images', 'containsStrings'] } }, expectedRemove: reverseConditions },
+            // An empty group alongside a real group matches every card in 1.x.
+            { htmlPath: TEXT, configOptions: { options: { reverseConditions, linkedConditions: [[], ['images']] } }, expectedRemove: !reverseConditions }
+        ]);
+    }
 });

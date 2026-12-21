@@ -191,103 +191,46 @@ class MainApp {
 class ActivityHandler {
     constructor(config) {
         this.config = config;
-        this.LINKED = { TRUE: 1, FALSE: 0, NONE: -1 };
-
-        const wrap = method => (node, reverse) => {
-            const res = method.call(this, node);
-            return reverse ? !res : res;
+        this.conditions = {
+            uncommented: node => this._evaluateUncommentedRemoval(node),
+            unliked: node => this._evaluateUnlikedRemoval(node),
+            text: node => this._evaluateTextRemoval(node),
+            images: node => this._evaluateImageRemoval(node),
+            gifs: node => this._evaluateGifRemoval(node),
+            videos: node => this._evaluateVideoRemoval(node),
+            containsStrings: node => this._evaluateStringRemoval(node)
         };
-
-        const handlers = {
-            uncommented: this._evaluateUncommentedRemoval,
-            unliked: this._evaluateUnlikedRemoval,
-            text: this._evaluateTextRemoval,
-            images: this._evaluateImageRemoval,
-            gifs: this._evaluateGifRemoval,
-            videos: this._evaluateVideoRemoval,
-            containsStrings: this._evaluateStringRemoval
-        };
-
-        this.CONDITIONS_MAP = new Map(
-            Object.entries(handlers).map(
-                ([name, method]) => [name, wrap(method)]
-            )
-        );
     }
 
     processActivityNode(node) {
-        const { options: { reverseConditions, linkedConditions } } = this.config;
-        this.linkedConditionsFlat = linkedConditions.flat();
-
-        const linkedResult = this._evaluateLinkedConditions(node);
-        const shouldRemove = reverseConditions
-            ? this._evaluateReverseConditions(node, linkedResult)
-            : this._evaluateNormalConditions(node, linkedResult);
-
-        node.toggleAttribute(FILTERED, shouldRemove);
+        const groups = this._conditionGroups();
+        const matches = groups.some(group => group.every(name => this.conditions[name](node)));
+        // Reversing an empty filter must still leave the feed visible.
+        const hide = groups.length > 0 && (this.config.options.reverseConditions ? !matches : matches);
+        node.toggleAttribute(FILTERED, hide);
     }
 
-    _evaluateLinkedConditions(node) {
-        const { options: { linkedConditions } } = this.config;
+    _conditionGroups() {
+        const { remove, options: { linkedConditions } } = this.config;
+        const linked = new Set(linkedConditions.flat());
+        let groups = [];
 
-        if (this.linkedConditionsFlat.length === 0) {
-            return this.LINKED.NONE;
+        // A flat list is one group. In a mixed list, each bare name is its own group.
+        if (linked.size) {
+            groups = linkedConditions.some(Array.isArray)
+                ? linkedConditions.map(item => Array.isArray(item) ? item : [item])
+                : [linkedConditions];
         }
 
-        const lists = this._extractLinkedConditions(linkedConditions);
-        const results = lists.map(list => this._evaluateConditionList(node, list));
-        const hasTrue = results.some(Boolean);
-        const hasFalse = results.some(r => !r);
-
-        return hasTrue && (!this.config.options.reverseConditions || !hasFalse)
-            ? this.LINKED.TRUE
-            : this.LINKED.FALSE;
-    }
-
-    _evaluateReverseConditions(node, linkedResult) {
-        const { options: { reverseConditions } } = this.config;
-
-        const results = this._getActiveConditionFunctions().map(fn => fn(node, reverseConditions));
-
-        return linkedResult !== this.LINKED.FALSE
-            && !results.includes(false)
-            && (linkedResult === this.LINKED.TRUE || results.includes(true));
-    }
-
-    _evaluateNormalConditions(node, linkedResult) {
-        const { options: { reverseConditions } } = this.config;
-
-        const anyMatch = this._getActiveConditionFunctions().some(fn => fn(node, reverseConditions));
-
-        return linkedResult === this.LINKED.TRUE || anyMatch;
-    }
-
-    _getActiveConditionFunctions() {
-        const { remove } = this.config;
-
-        return [...this.CONDITIONS_MAP]
-            .filter(([name]) => {
-                if (this.linkedConditionsFlat.includes(name)) return false;
-                const cfg = remove[name];
-                return cfg === true || (Array.isArray(cfg) && cfg.flat().length > 0);
-            })
-            .map(([, fn]) => fn);
-    }
-
-    _evaluateConditionList(node, list) {
-        const { options: { reverseConditions } } = this.config;
-
-        return reverseConditions
-            ? list.some(cond => this.CONDITIONS_MAP.get(cond)(node, reverseConditions))
-            : list.every(cond => this.CONDITIONS_MAP.get(cond)(node, reverseConditions));
-    }
-
-    _extractLinkedConditions(linkedConditions) {
-        const isNested = linkedConditions.some(Array.isArray);
-
-        return isNested
-            ? linkedConditions.map(c => Array.isArray(c) ? c : [c])
-            : [linkedConditions];
+        // Linked conditions only participate in their groups, regardless of their switches.
+        for (const name of Object.keys(this.conditions)) {
+            if (linked.has(name)) continue;
+            const value = remove[name];
+            if (value === true || (Array.isArray(value) && value.flat().length > 0)) {
+                groups.push([name]);
+            }
+        }
+        return groups;
     }
 
     _evaluateStringRemoval(node) {
