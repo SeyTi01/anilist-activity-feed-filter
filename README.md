@@ -2,6 +2,10 @@
 
 Control the content displayed in your activity feeds.
 
+> **Edited your filters in 1.x? Back up your settings before 2.0.**
+>
+> An update can overwrite your changes. Open the installed script in your userscript manager, copy all the code, and save it in a text file. If automatic updates are enabled, do this now. The copy on Greasy Fork only contains the default settings.
+
 ## Features
 
 - Filter and selectively include or exclude activities based on strings, images, videos, text, comments, or likes.
