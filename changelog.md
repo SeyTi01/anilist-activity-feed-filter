@@ -1,5 +1,22 @@
 # Changelog
 
+## Version 1.8.6 (Unreleased)
+
+- Filter cards already present at startup, nested batches and delayed markdown. Keep hidden cards in the page so AniList can finish rendering them.
+- Check every image for stills and GIFs, including mixed posts.
+- Restrict filtering and loading to the selected feeds. Stop automatic loading on cancellation, navigation, ten automatic attempts or 15 seconds without new entries.
+- Reject unsupported nested configuration values before processing activities.
+- Fix installation instructions, make builds independent of the working directory and test the generated userscript.
+
+## Version 1.8.5 (Jul 21, 2025)
+
+- Show a message when the configuration is invalid.
+- Handle activities added by automatic refresh.
+
+## Version 1.8.4 (Nov 03, 2024)
+
+- Accept `gifs` in linked conditions.
+
 ## Version 1.8.3 (Jul 21, 2024)
 
 ### Features

@@ -1,188 +1,245 @@
-const MainApp = require("../src/activityFeedFilter.user").MainApp;
+const { expect } = require('chai');
 const sinon = require('sinon');
-const expect = require('chai').expect;
 const { JSDOM } = require('jsdom');
+const fs = require('node:fs');
+const path = require('node:path');
 
-const jsdom = new JSDOM('<!doctype html><html lang="en"><body></body></html>');
-global.window = jsdom.window;
-global.document = jsdom.window.document;
-global.HTMLElement = jsdom.window.HTMLElement;
+const script = fs.readFileSync(path.join(__dirname, '../out/activityFeedFilter.user.js'), 'utf8');
+const fixture = kind => fs.readFileSync(path.join(__dirname, 'data/activity-' + kind + '.html'), 'utf8');
+const liked = fixture('uncommented');
+const unliked = fixture('unliked');
+const button = '<div class="load-more">Load More</div>';
+const scroller = '<div class="scroller">' + button + '</div>';
+const flush = () => new Promise(resolve => setImmediate(resolve));
 
-describe('MainApp', () => {
-    let mainApp;
-    let activityHandler;
-    let uiHandler;
+describe('Built userscript', () => {
+    let dom, document, feed, clock, clicks, scrolls, errors, observers;
 
-    beforeEach(() => {
-        activityHandler = {
-            processActivityNode: sinon.spy(),
-            _resetLoadCount: sinon.spy(),
-            currentLoadCount: 0,
+    function start({ route = '/home', flags = ['unliked'], cards = '', after = scroller, code = script } = {}) {
+        dom = new JSDOM('<body><main class="activity-feed">' + cards + '</main>' + after, {
+            url: 'https://anilist.co' + route, runScripts: 'outside-only'
+        });
+        const { window } = dom;
+        document = window.document;
+        feed = document.querySelector('main');
+        clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        window.setTimeout = clock.setTimeout.bind(clock);
+        window.clearTimeout = clock.clearTimeout.bind(clock);
+        errors = [];
+        observers = [];
+        window.MutationObserver = class extends window.MutationObserver {
+            constructor(callback) {
+                super(callback);
+                observers.push(this);
+            }
         };
-
-        uiHandler = {
-            bindLoadMoreButton: sinon.spy(),
-            triggerLoadMore: sinon.spy(),
-            userPressed: true,
-            resetUIState: sinon.spy(),
-        };
-
-        mainApp = new MainApp(activityHandler, uiHandler, {
-            options: {
-                targetLoadCount: 10,
-            },
-            runOn: {
-                home: false,
-                social: false,
-                profile: false,
-                guestHome: false,
-            },
+        clicks = sinon.spy();
+        scrolls = sinon.spy();
+        document.addEventListener('click', event => {
+            if (event.target.matches('.load-more')) clicks(event.target);
         });
+        window.addEventListener('scroll', scrolls);
+        window.addEventListener('error', event => errors.push(event.message));
+        for (const flag of flags) {
+            expect(code).to.include(flag + ': false');
+            code = code.replace(flag + ': false', flag + ': true');
+        }
+        window.eval(code);
+    }
+
+    function visibleCards() {
+        return Array.from(document.querySelectorAll('.activity-entry'))
+            .filter(entry => dom.window.getComputedStyle(entry).display !== 'none');
+    }
+
+    async function append(html) {
+        feed.insertAdjacentHTML('beforeend', html);
+        await flush();
+    }
+
+    afterEach(() => {
+        // Closing jsdom clears the document and would queue teardown mutations.
+        observers.forEach(observer => observer.disconnect());
+        dom.window.close();
+        sinon.restore();
+        expect(errors).to.deep.equal([]);
     });
 
-    describe('observeMutations', () => {
-        it('should call handleAddedNode and _processLoadOrReset if URL is allowed', () => {
-            const mutations = [{ addedNodes: [document.createElement('div')] }];
-            const isAllowedUrlStub = sinon.stub(mainApp, '_isUrlAllowed').returns(true);
-            const handleAddedNodeSpy = sinon.spy(mainApp, '_handleAddedNode');
-            const loadMoreOrResetSpy = sinon.spy(mainApp, '_processLoadOrReset');
-
-            mainApp._observeMutations(mutations);
-
-            expect(isAllowedUrlStub.calledOnce).to.be.true;
-            expect(handleAddedNodeSpy.calledOnce).to.be.true;
-            expect(loadMoreOrResetSpy.calledOnce).to.be.true;
-
-            isAllowedUrlStub.restore();
-            handleAddedNodeSpy.restore();
-            loadMoreOrResetSpy.restore();
-        });
-
-        it('should not call handleAddedNode and _processLoadOrReset if URL is not allowed', () => {
-            const mutations = [{ addedNodes: [document.createElement('div')] }];
-            const isAllowedUrlStub = sinon.stub(mainApp, '_isUrlAllowed').returns(false);
-            const handleAddedNodeSpy = sinon.spy(mainApp, '_handleAddedNode');
-            const loadMoreOrResetSpy = sinon.spy(mainApp, '_processLoadOrReset');
-
-            mainApp._observeMutations(mutations);
-
-            expect(isAllowedUrlStub.calledOnce).to.be.true;
-            expect(handleAddedNodeSpy.called).to.be.false;
-            expect(loadMoreOrResetSpy.called).to.be.false;
-
-            isAllowedUrlStub.restore();
-            handleAddedNodeSpy.restore();
-            loadMoreOrResetSpy.restore();
-        });
+    it('ships a browser entry point with the package version and no active rules by default', async () => {
+        start({ flags: [] });
+        expect(script).to.match(/^\/\/ ==UserScript==/);
+        expect(script.match(/^\/\/ @version\s+(\S+)/m)[1]).to.equal(require('../package.json').version);
+        expect(script).not.to.match(/require\(|module\.exports/);
+        await append(unliked + liked);
+        expect(visibleCards()).to.have.length(2);
     });
 
-    describe('handleAddedNode', () => {
-        it('should call ac.processActivityNode when an activity node is added', () => {
-            const activityNode = document.createElement('div');
-            activityNode.classList.add('activity-entry');
-
-            mainApp._handleAddedNode(activityNode);
-
-            expect(activityHandler.processActivityNode.calledOnce).to.be.true;
+    it('combines reversed linked rules with case-insensitive strings', async () => {
+        start({
+            flags: ['reverseConditions'],
+            code: script.replace('containsStrings: []', "containsStrings: ['READ CHAPTER']")
+                .replace('linkedConditions: []', "linkedConditions: [['unliked', 'containsStrings'], ['images']]")
         });
-
-        it('should call ui.bindLoadMoreButton when a button node is added', () => {
-            const buttonNode = document.createElement('div');
-            buttonNode.classList.add('load-more');
-
-            mainApp._handleAddedNode(buttonNode);
-
-            expect(uiHandler.bindLoadMoreButton.calledOnce).to.be.true;
-        });
-
-        it('should not call ac.processActivityNode or ui.bindLoadMoreButton for other node types', () => {
-            const otherNode = document.createElement('div');
-
-            mainApp._handleAddedNode(otherNode);
-
-            expect(activityHandler.processActivityNode.called).to.be.false;
-            expect(uiHandler.bindLoadMoreButton.called).to.be.false;
-        });
-
-        it('should process an activity entry when its markdown sub-node is added', () => {
-            const entry = document.createElement('div');
-            entry.classList.add('activity-entry');
-            document.body.appendChild(entry);
-            const markdown = document.createElement('div');
-            markdown.classList.add('markdown');
-            entry.appendChild(markdown);
-
-            mainApp._handleAddedNode(markdown);
-
-            expect(activityHandler.processActivityNode.calledOnce).to.be.true;
-            expect(activityHandler.processActivityNode.calledWith(entry)).to.be.true;
-        });
-
-        it('should ignore non-HTMLElement nodes and not throw', () => {
-            const textNode = document.createTextNode('just text');
-            expect(() => mainApp._handleAddedNode(textNode)).to.not.throw();
-        });
+        await append(unliked.replace('status ', 'Read chapter ') + liked + unliked + fixture('images'));
+        const kept = visibleCards();
+        expect(kept).to.have.length(2);
+        expect(kept[0].textContent).to.include('Read chapter');
+        expect(kept[1].querySelector('img')).to.exist;
     });
 
-    describe('_processLoadOrReset', () => {
-        it('should call ui.triggerLoadMore if currentLoadCount < targetLoadCount and userPressed is true', () => {
-            activityHandler.currentLoadCount = 5;
-            uiHandler.userPressed = true;
-
-            mainApp._processLoadOrReset();
-
-            expect(uiHandler.triggerLoadMore.calledOnce).to.be.true;
-        });
-
-        it('should call ac.__resetLoadCount and ui.__resetLoadCount if currentLoadCount is equal to targetLoadCount and userPressed is true', () => {
-            activityHandler.currentLoadCount = 10;
-            uiHandler.userPressed = true;
-
-            mainApp._processLoadOrReset();
-
-            expect(activityHandler._resetLoadCount.calledOnce).to.be.true;
-            expect(uiHandler.resetUIState.calledOnce).to.be.true;
-        });
-
-        it('should call ac.__resetLoadCount and ui.__resetLoadCount if currentLoadCount >= config.targetLoadCount or userPressed is false', () => {
-            activityHandler.currentLoadCount = 10;
-            uiHandler.userPressed = false;
-
-            mainApp._processLoadOrReset();
-
-            expect(activityHandler._resetLoadCount.calledOnce).to.be.true;
-            expect(uiHandler.resetUIState.calledOnce).to.be.true;
-        });
+    it('rechecks a text placeholder when the delayed post contains media', async () => {
+        start({ flags: ['text'], cards: '<div class="activity-entry activity-text"></div>' });
+        expect(visibleCards()).to.be.empty;
+        feed.firstElementChild.innerHTML = '<div class="markdown"><video></video></div>';
+        await flush();
+        expect(visibleCards()).to.have.length(1);
     });
 
-    describe('_isUrlAllowed', () => {
-        const testUrls = [
-            'https://anilist.co/home',
-            'https://anilist.co/user/username/',
-            'https://anilist.co/anime/social',
-            'https://anilist.co/social',
-        ];
-
-        it('should return false for all URLs when all config values are false', () => {
-            Object.keys(mainApp.config.runOn).forEach(key => {
-                mainApp.config.runOn[key] = false;
-            });
-
-            testUrls.forEach(url => {
-                global.window = { location: { href: url } };
-                expect(mainApp._isUrlAllowed()).to.be.false;
-            });
+    for (const [route, enabled, filters] of [
+        ['/home?x=1', [], true],
+        ['/anime/1/Cowboy-Bebop/social', [], true],
+        ['/manga/1/social/', [], true],
+        ['/social', [], false],
+        ['/social/', ['guestHome'], true],
+        ['/user/name/', [], false],
+        ['/user/name', ['profile'], true],
+        ['/user/name/social', ['profile'], false],
+        ['/homework', [], false],
+        ['/forum/?go=/home', [], false]
+    ]) {
+        it('respects route settings on ' + route, async () => {
+            start({ route, flags: ['unliked', ...enabled] });
+            await append(liked + unliked);
+            expect(visibleCards()).to.have.length(filters ? 1 : 2);
+            expect(visibleCards()[0].querySelector('.likes .count')).to.exist;
         });
+    }
 
-        it('should return true for corresponding URLs when all config values are true', () => {
-            Object.keys(mainApp.config.runOn).forEach(key => {
-                mainApp.config.runOn[key] = true;
-            });
+    it('filters existing entries and nested batches, ignoring text and unrelated elements', async () => {
+        start({ cards: unliked + liked });
+        expect(visibleCards()).to.have.length(1);
+        await append('text<aside></aside><section>' + liked + unliked + '</section>');
+        expect(visibleCards()).to.have.length(2);
+        expect(feed.querySelectorAll('.likes .count')).to.have.length(2);
+    });
 
-            testUrls.forEach(url => {
-                global.window = { location: { href: url } };
-                expect(mainApp._isUrlAllowed()).to.be.true;
-            });
+    it('keeps hidden nodes in place for AniList and restores them on a disabled route', async () => {
+        start({ cards: unliked });
+        const card = feed.firstElementChild;
+        expect(card).to.exist;
+        expect(visibleCards()).to.be.empty;
+        dom.window.history.pushState({}, '', '/forum');
+        document.body.append('navigation');
+        await flush();
+        expect(visibleCards()).to.deep.equal([card]);
+    });
+
+    it('rescans after navigation and replacement of the feed', async () => {
+        start({ route: '/social', cards: unliked });
+        expect(visibleCards()).to.have.length(1);
+        dom.window.history.pushState({}, '', '/home');
+        document.body.append('navigation');
+        await flush();
+        expect(visibleCards()).to.have.length(0);
+        feed.outerHTML = '<div class="activity-feed">' + liked + unliked + '</div>';
+        await flush();
+        expect(visibleCards()).to.have.length(1);
+    });
+
+    for (const [rule, first, second] of [['images', 'gif', 'png'], ['gifs', 'jpg', 'GIF?v=1']]) {
+        it('checks every image for ' + rule + ' in delayed markdown', async () => {
+            start({ flags: [rule] });
+            await append('<div class="activity-entry activity-text"></div>');
+            feed.firstChild.innerHTML = '<div class="markdown"><img src="/a.' + first + '"></div>';
+            await flush();
+            expect(visibleCards()).to.have.length(1);
+            feed.querySelector('.markdown').insertAdjacentHTML('beforeend', '<img src="/b.' + second + '">');
+            await flush();
+            expect(visibleCards()).to.have.length(0);
         });
+    }
+
+    it('waits for new cards despite unrelated mutations and expires a stalled click', async () => {
+        start({ cards: liked + liked });
+        clock.tick(200);
+        const load = document.querySelector('.load-more');
+        load.click();
+        await flush();
+        for (let i = 0; i < 3; i++) {
+            document.body.append(document.createElement('aside'));
+            await flush();
+            clock.tick(200);
+        }
+        expect(clicks.callCount).to.equal(1);
+        expect(scrolls.callCount).to.equal(0);
+        clock.tick(15000);
+        expect(document.querySelector('.cancel-button').style.display).to.equal('none');
+        await append(unliked);
+        clock.tick(200);
+        expect(clicks.callCount).to.equal(1);
+    });
+
+    it('counts unique kept cards across button and scroll batches, then stops at the target', async () => {
+        start({ cards: unliked });
+        clock.tick(200);
+        expect(clicks.callCount).to.equal(1);
+        document.querySelector('.scroller').replaceChildren();
+        await append(liked);
+        feed.firstElementChild.append(document.createElement('div'));
+        await flush();
+        clock.tick(200);
+        expect(scrolls.callCount).to.equal(1);
+        document.querySelector('.scroller').innerHTML = button;
+        await append(liked);
+        clock.tick(200);
+        expect(clicks.callCount).to.equal(1);
+        expect(document.querySelector('.cancel-button').style.display).to.equal('none');
+        expect(clock.countTimers()).to.equal(0);
+    });
+
+    it('targets the nested activity scroller and ignores the forum control', async () => {
+        start({ cards: unliked + scroller, after: '<aside>' + scroller + '</aside>' });
+        clock.tick(200);
+        expect(clicks.calledOnceWithExactly(feed.querySelector('.load-more'))).to.be.true;
+        document.querySelector('.cancel-button').click();
+        document.querySelector('aside .load-more').click();
+        await append(unliked);
+        clock.tick(200);
+        expect(clicks.callCount).to.equal(2);
+        expect(clock.countTimers()).to.equal(0);
+    });
+
+    it('cancels a manual load without disabling filtering or a subsequent click', async () => {
+        start({ cards: liked + liked });
+        clock.tick(200);
+        const load = document.querySelector('.load-more');
+        load.click();
+        document.querySelector('.cancel-button').click();
+        await append(unliked);
+        clock.tick(200);
+        expect(visibleCards()).to.have.length(2);
+        expect(clicks.callCount).to.equal(1);
+        load.click();
+        await append(unliked);
+        clock.tick(200);
+        expect(clicks.callCount).to.equal(3);
+    });
+
+    it('stops a queued load when leaving the feed', async () => {
+        start({ cards: unliked });
+        dom.window.history.pushState({}, '', '/forum');
+        clock.tick(200);
+        expect(clicks.callCount).to.equal(0);
+        expect(clock.countTimers()).to.equal(0);
+    });
+
+    it('bounds consecutive requests even if every card is filtered', async () => {
+        start({ cards: unliked });
+        for (let i = 0; i < 12; i++) {
+            clock.tick(200);
+            await append(unliked);
+        }
+        expect(clicks.callCount).to.equal(10);
+        expect(clock.countTimers()).to.equal(0);
     });
 });

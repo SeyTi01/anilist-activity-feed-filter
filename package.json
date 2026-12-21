@@ -1,7 +1,12 @@
 {
-  "name": "anilist-hide-uncommented-activity",
-  "version": "1.0.0",
-  "dependencies": {},
+  "name": "anilist-activity-feed-filter",
+  "version": "1.8.6",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/createDeployVersion.js",
+    "pretest": "npm run build",
+    "test": "mocha \"tests/*.test.js\""
+  },
   "devDependencies": {
     "chai": "^5.2.1",
     "jsdom": "^26.1.0",

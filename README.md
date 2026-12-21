@@ -10,11 +10,10 @@ Control the content displayed in your activity feeds.
 
 ## Installation
 
-1. Install a user script manager extension for your browser (e.g., Violentmonkey, Tampermonkey).
-
-2. Click [here](https://github.com/SeyTi01/anilist-hide-uncommented-activity/raw/1.8.2/src/activityFeedFilter.user.js) to open the raw userscript file.
-
-3. The userscript manager extension should detect the script and prompt you to install it. Follow the instructions to install the script.
+1. Install a userscript manager such as Violentmonkey or Tampermonkey.
+2. Open [AniList Activity-Feed Filter on Greasy Fork](https://greasyfork.org/en/scripts/475234-anilist-activity-feed-filter) and choose **Install this script**.
+3. Confirm the installation in the manager. Open the script editor and enable the filters you want. All removal rules start off.
+4. Save the script and reload AniList. Back up your edited `config` before updating the script.
 
 ## Configuration
 
@@ -33,28 +32,29 @@ Customize the script's behavior by editing the `config` object at the top of the
   - `targetLoadCount` (Default: `2`): Set a positive integer representing the minimum number of activities to display per click on the "Load More" button.
   - `caseSensitive` (Default: `false`): Set to `true` for case-sensitive string removal. Set to `false` for case-insensitive removal.
   - `reverseConditions` (Default: `false`): Set to `true` to only keep posts that would be removed by the conditions.
-  - `linkedConditions` (Default: `[]`): Groups of conditions to be checked together. Linked conditions are always considered 'true'.
+  - `linkedConditions` (Default: `[]`): Linked conditions apply even when their individual switches are off. See the grouping rules below.
 
 - `runOn`:
   - `home` (Default: `true`): Set to `true` to run the script on the home feed. Set to `false` to exclude the home feed from processing.
   - `social` (Default: `true`): Set to `true` to run the script on social feeds. Set to `false` to exclude social feeds from processing.
-  - `profile` (Default: `false`): Set to `false` to run the script on user profile feeds. Set to `false` to exclude profile feeds from processing.
+  - `profile` (Default: `false`): Set to `true` to run the script on user profile feeds. Set to `false` to exclude profile feeds from processing.
   - `guestHome` (Default: `false`): Set to `true` to run the script on the home feed for not logged-in users. Set to `false` to exclude the guest home feed from processing.
 
-## Additional information
+## How filtering works
 
-Both `containsStrings` and `linkedConditions` support regular arrays `[]` as well as two-dimensional arrays `[[]]`.
-When utilizing two-dimensional arrays, conditions/strings within the inner arrays are evaluated together:
+The filter hides matching cards in place. It checks all images, so a post containing both a GIF and a still image matches either rule. Reload after editing your configuration.
 
-- `['A', 'B']` removes entries containing either 'A' or 'B'.
-- `[['A', 'B']]` removes entries containing both 'A' and 'B'.
-- `[['A', 'B'], ['C', 'D']]` removes entries containing either both 'A' and 'B' or both 'C' and 'D'.
+On the first batch and after each **Load More** click, the script tries to reach `targetLoadCount` visible new activities. It stops after ten automatic attempts, after 15 seconds without new cards, or when you select **Cancel**. AniList may wait until you scroll near the end of the feed before loading more.
+
+For `containsStrings`, a flat list matches **any** string. An inner list requires **all** its strings. For example, `[['A', 'B'], 'C']` matches posts with both A and B or with C alone.
+
+For `linkedConditions`, a flat list is one group. Both `['images', 'unliked']` and `[['images', 'unliked']]` match an image post with no likes. Use separate groups for alternatives, such as `[['images'], ['unliked']]`.
 
 ## Example usages
 
-- `options.linkedConditions: [['images', 'containsStrings'], ['uncommented', 'unliked']]`: 
+- `options.linkedConditions: [['images', 'containsStrings'], ['uncommented', 'unliked']]`:
   - Remove activities containing either both images and specific strings, or neither comments nor likes.
-- `options.reverseConditions = true`, `remove.images = true`: 
+- `options.reverseConditions = true`, `remove.images = true`:
   - Remove all activities except those containing images.
 
 ## Editing the config object
@@ -67,10 +67,18 @@ Editing User Script Files in Violentmonkey
 4. Make the necessary changes to the script.
 5. Click on the Save button to save the changes.
 
+## Development
+
+Use Node.js 22.13 or newer. From the repository root, run `npm ci` and then `npm test`. The tests rebuild the userscript and run offline against local fixtures. To build only, run `npm run build`.
+
+The browser file is `out/activityFeedFilter.user.js`. For a live check, use a temporary browser profile with just that copy enabled. Enable `runOn.guestHome` and `remove.uncommented`, then compare the [guest feed](https://anilist.co/social) before and after **Load More**. Check an anime or manga social page and a profile with its filter both enabled and disabled.
+
+Before releasing, keep the metadata and package versions aligned, update the changelog and test the generated file. Publishing is a separate manual step.
+
 ## Author
 
 - [SeyTi01](https://github.com/SeyTi01)
 
 ## License
 
-This project is licensed under the [MIT License](https://github.com/SeyTi01/anilist-activity-feed-filter/raw/1.8.2/LICENSE).
+This project is licensed under the [MIT License](LICENSE).
