@@ -4,16 +4,14 @@ import { JSDOM } from 'jsdom';
 import fs from 'node:fs';
 import path from 'node:path';
 import pkg from '../package.json' with { type: 'json' };
-import { config } from '../src/index.mjs';
+import { config, initializeApp } from '../src/index.mjs';
 import { activities, image, listActivity, textActivity, video, youtube, loadMore, scroller, settings } from './fixtures.mjs';
 
 const script = fs.readFileSync(path.join(import.meta.dirname, '../out/activityFeedFilter.user.js'), 'utf8');
-// Inject a whole settings object in jsdom, or use the bundled defaults when none is supplied.
-const testScript = script.replace('const config =', 'const config = window.bundledConfig = window.testConfig ??');
 const { uncommented: liked, unliked } = activities;
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
-describe('Built userscript', () => {
+describe('Activity feed app', () => {
     let dom;
     let document;
     let feed;
@@ -30,7 +28,7 @@ describe('Built userscript', () => {
         remove = { unliked: true },
         options,
         runOn,
-        useDefaults = false,
+        useBundle = false,
     } = {}) {
         dom = new JSDOM('<body><div class="activity-feed">' + cards + '</div>' + after, {
             url: 'https://anilist.co' + route,
@@ -59,11 +57,11 @@ describe('Built userscript', () => {
         window.addEventListener('scroll', () => scrolls++);
         window.addEventListener('error', event => errors.push(event.message));
 
-        if (!useDefaults) {
-            window.testConfig = settings({ remove, options, runOn });
+        if (useBundle) {
+            window.eval(script);
+        } else {
+            initializeApp(window, settings({ remove, options, runOn }));
         }
-
-        window.eval(testScript);
     }
 
     function visibleCards() {
@@ -102,13 +100,18 @@ describe('Built userscript', () => {
     });
 
     it('ships a browser entry point with the package version and no active rules by default', async () => {
-        start({ useDefaults: true });
+        start({ useBundle: true });
         expect(script).to.match(/^\/\/ ==UserScript==/);
         expect(script.match(/^\/\/ @version\s+(\S+)/m)[1]).to.equal(pkg.version);
         expect(script).not.to.match(/require\(|module\.exports|^\s*(import|export)\s/m);
-        expect(dom.window.bundledConfig).to.deep.equal(config);
-        await append(unliked + liked);
-        expect(visibleCards()).to.have.length(2);
+        const target = config.options.targetLoadCount;
+
+        for (let count = 1; count <= target; count++) {
+            await append(count === 1 ? unliked : liked);
+            clock.tick(200);
+            expect(visibleCards()).to.have.length(count);
+            expect(clicks).to.have.length(Math.min(count, target - 1));
+        }
     });
 
     it('shows a temporary error and leaves the feed untouched for invalid settings', () => {
