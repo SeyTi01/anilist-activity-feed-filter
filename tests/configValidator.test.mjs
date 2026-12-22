@@ -1,7 +1,7 @@
-const { expect } = require('chai');
-const { validateConfig } = require('../src/validate.mjs');
-const { config } = require('../src/config.mjs');
-const { settings } = require('./fixtures');
+import { expect } from 'chai';
+import { validateConfig } from '../src/validate.mjs';
+import { config } from '../src/config.mjs';
+import { settings } from './fixtures.mjs';
 
 describe('Config validation', () => {
     it('accepts the shipped defaults and every removal rule in a linked group', () => {

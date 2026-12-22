@@ -1,4 +1,4 @@
-const { config } = require('../src/config.mjs');
+import { config } from '../src/config.mjs';
 
 function count(value) {
     return value ? `<span class="count">${value}</span>` : '';
@@ -81,4 +81,4 @@ function settings({ remove, options, runOn } = {}) {
     };
 }
 
-module.exports = { activities, listActivity, textActivity, image, video, youtube, loadMore, scroller, settings };
+export { activities, listActivity, textActivity, image, video, youtube, loadMore, scroller, settings };

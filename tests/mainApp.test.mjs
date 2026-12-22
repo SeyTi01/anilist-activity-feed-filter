@@ -1,11 +1,12 @@
-const { expect } = require('chai');
-const { withGlobal } = require('@sinonjs/fake-timers');
-const { JSDOM } = require('jsdom');
-const fs = require('node:fs');
-const path = require('node:path');
-const { activities, image, listActivity, textActivity, video, youtube, loadMore, scroller } = require('./fixtures');
+import { expect } from 'chai';
+import { withGlobal } from '@sinonjs/fake-timers';
+import { JSDOM } from 'jsdom';
+import fs from 'node:fs';
+import path from 'node:path';
+import pkg from '../package.json' with { type: 'json' };
+import { activities, image, listActivity, textActivity, video, youtube, loadMore, scroller } from './fixtures.mjs';
 
-const script = fs.readFileSync(path.join(__dirname, '../out/activityFeedFilter.user.js'), 'utf8');
+const script = fs.readFileSync(path.join(import.meta.dirname, '../out/activityFeedFilter.user.js'), 'utf8');
 const { uncommented: liked, unliked } = activities;
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
@@ -93,9 +94,9 @@ describe('Built userscript', () => {
     it('ships a browser entry point with the package version and no active rules by default', async () => {
         start({ flags: [] });
         expect(script).to.match(/^\/\/ ==UserScript==/);
-        expect(script.match(/^\/\/ @version\s+(\S+)/m)[1]).to.equal(require('../package.json').version);
+        expect(script.match(/^\/\/ @version\s+(\S+)/m)[1]).to.equal(pkg.version);
         expect(script).not.to.match(/require\(|module\.exports|^\s*(import|export)\s/m);
-        const editableConfig = fs.readFileSync(path.join(__dirname, '../src/config.mjs'), 'utf8')
+        const editableConfig = fs.readFileSync(path.join(import.meta.dirname, '../src/config.mjs'), 'utf8')
             .replace(/^export /, '').trim();
 
         expect(script.replace(/^    /gm, '')).to.include(editableConfig);

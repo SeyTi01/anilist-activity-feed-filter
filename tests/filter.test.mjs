@@ -1,7 +1,7 @@
-const { expect } = require('chai');
-const { JSDOM } = require('jsdom');
-const { createFilter } = require('../src/filter.mjs');
-const { activities, image, video, textActivity, settings } = require('./fixtures');
+import { expect } from 'chai';
+import { JSDOM } from 'jsdom';
+import { createFilter } from '../src/filter.mjs';
+import { activities, image, video, textActivity, settings } from './fixtures.mjs';
 
 describe('Activity filtering', () => {
     const cards = Object.entries(activities).map(([name, html]) => [name, JSDOM.fragment(html).firstElementChild]);

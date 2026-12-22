@@ -1,8 +1,8 @@
-const { expect } = require('chai');
-const { withGlobal } = require('@sinonjs/fake-timers');
-const { JSDOM } = require('jsdom');
-const { watchFeed } = require('../src/feed.mjs');
-const { settings, activities, scroller } = require('./fixtures');
+import { expect } from 'chai';
+import { withGlobal } from '@sinonjs/fake-timers';
+import { JSDOM } from 'jsdom';
+import { watchFeed } from '../src/feed.mjs';
+import { settings, activities, scroller } from './fixtures.mjs';
 
 describe('Feed lifecycle', () => {
     it('releases cards, styles, listeners and timers before another configuration starts', async () => {

@@ -9,10 +9,6 @@ export default [
         jsx: false,
     }),
     {
-        files: ['tests/**/*.js'],
-        languageOptions: { sourceType: 'commonjs' },
-    },
-    {
         rules: {
             '@stylistic/brace-style': ['error', '1tbs', { allowSingleLine: false }],
             '@stylistic/linebreak-style': ['error', 'unix'],
