@@ -40,7 +40,9 @@ describe('Built userscript', () => {
         clicks = [];
         scrolls = 0;
         document.addEventListener('click', (event) => {
-            if (event.target.matches('.load-more')) clicks.push(event.target);
+            if (event.target.matches('.load-more')) {
+                clicks.push(event.target);
+            }
         });
         window.addEventListener('scroll', () => scrolls++);
         window.addEventListener('error', event => errors.push(event.message));

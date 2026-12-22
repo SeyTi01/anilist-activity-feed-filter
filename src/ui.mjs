@@ -44,7 +44,9 @@ export class UIHandler {
     }
 
     hideCancelButton() {
-        if (this.cancelButton) this.cancelButton.style.display = 'none';
+        if (this.cancelButton) {
+            this.cancelButton.style.display = 'none';
+        }
     }
 
     dispose() {

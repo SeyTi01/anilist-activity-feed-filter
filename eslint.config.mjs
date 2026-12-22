@@ -28,7 +28,7 @@ export default [
                 { blankLine: 'always', prev: 'block-like', next: '*' },
                 { blankLine: 'always', prev: '*', next: ['return', 'throw'] },
             ],
-            'curly': ['error', 'multi-line'],
+            'curly': ['error', 'all'],
             'no-unused-vars': 'error',
             'one-var': ['error', 'never'],
         },

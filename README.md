@@ -77,7 +77,7 @@ Use Node.js 22.13 or newer. From the repository root, run `npm ci` and then `npm
 
 Run `npm run lint` to check JavaScript style and `npm run lint:fix` to apply automatic fixes.
 
-- Use four spaces for indentation and braces for multiline control statements.
+- Use four spaces for indentation. Always use braces for conditionals and loops, even for a single statement.
 - Keep imports together and declare one variable per statement. Leave a blank line after imports and after each group of declarations.
 - Leave a blank line before multiline blocks, standalone `return` and `throw` statements, and between a closing block and the next statement.
 

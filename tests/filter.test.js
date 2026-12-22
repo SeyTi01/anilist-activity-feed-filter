@@ -94,7 +94,9 @@ describe('Activity filtering', () => {
             for (const reverseConditions of [false, true]) {
                 const shouldHide = createFilter(settings({ ...rules, options: { ...rules.options, reverseConditions } }));
 
-                for (const [name, node] of cards) expect(shouldHide(node), name).to.be.false;
+                for (const [name, node] of cards) {
+                    expect(shouldHide(node), name).to.be.false;
+                }
             }
         });
     }

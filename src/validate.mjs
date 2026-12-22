@@ -7,7 +7,9 @@ export function validateConfig(config) {
 
     function checkBooleans(section, values, names) {
         for (const name of names) {
-            if (typeof values?.[name] !== 'boolean') errors.push(`${section}.${name} should be a boolean`);
+            if (typeof values?.[name] !== 'boolean') {
+                errors.push(`${section}.${name} should be a boolean`);
+            }
         }
     }
 

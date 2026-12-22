@@ -8,15 +8,25 @@ function affectedEntries(feed, records) {
     const entries = new Set();
 
     for (const { target, addedNodes } of records) {
-        if (!feed.contains(target) || !addedNodes.length) continue;
+        if (!feed.contains(target) || !addedNodes.length) {
+            continue;
+        }
 
         const updatedCard = target.closest(ACTIVITY);
 
-        if (updatedCard && !target.closest('.reply-wrap')) entries.add(updatedCard);
+        if (updatedCard && !target.closest('.reply-wrap')) {
+            entries.add(updatedCard);
+        }
 
         for (const node of addedNodes) {
-            if (node.nodeType !== node.ELEMENT_NODE || !feed.contains(node)) continue;
-            if (node.matches(ACTIVITY)) entries.add(node);
+            if (node.nodeType !== node.ELEMENT_NODE || !feed.contains(node)) {
+                continue;
+            }
+
+            if (node.matches(ACTIVITY)) {
+                entries.add(node);
+            }
+
             node.querySelectorAll(ACTIVITY).forEach(entry => entries.add(entry));
         }
     }
@@ -43,14 +53,18 @@ export function watchFeed(window, config) {
     }
 
     function update(records) {
-        if (feed && !isCurrent()) releaseFeed();
+        if (feed && !isCurrent()) {
+            releaseFeed();
+        }
 
         if (path !== window.location.pathname) {
             path = window.location.pathname;
             routeEnabled = isAllowed(path, config.runOn);
         }
 
-        if (!routeEnabled) return;
+        if (!routeEnabled) {
+            return;
+        }
 
         let entries;
 
@@ -58,13 +72,20 @@ export function watchFeed(window, config) {
             entries = affectedEntries(feed, records);
         } else {
             feed = document.querySelector('.activity-feed');
-            if (!feed) return;
+
+            if (!feed) {
+                return;
+            }
+
             loader = new FeedLoader(feed, config.options.targetLoadCount, ui, isCurrent);
             entries = feed.querySelectorAll(ACTIVITY);
         }
 
         // Removing a card breaks AniList’s pending updates to that node.
-        for (const entry of entries) entry.toggleAttribute(FILTERED, shouldHide(entry));
+        for (const entry of entries) {
+            entry.toggleAttribute(FILTERED, shouldHide(entry));
+        }
+
         loader.recordEntries(entries);
     }
 

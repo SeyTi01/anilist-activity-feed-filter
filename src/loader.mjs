@@ -32,7 +32,10 @@ export class FeedLoader {
     handleClick(target) {
         const button = target.closest?.(LOAD_MORE);
 
-        if (!button || this.autoClick || !this.isCurrent() || button !== findLoadControls(this.feed).button) return;
+        if (!button || this.autoClick || !this.isCurrent() || button !== findLoadControls(this.feed).button) {
+            return;
+        }
+
         this.startBatch();
         this.waitForPage();
     }
@@ -41,7 +44,10 @@ export class FeedLoader {
         const previousSize = this.batch?.size;
 
         for (const entry of entries) {
-            if (this.seenInFeed.has(entry)) continue;
+            if (this.seenInFeed.has(entry)) {
+                continue;
+            }
+
             this.seenInFeed.add(entry);
             this.batch?.add(entry);
         }
@@ -62,19 +68,28 @@ export class FeedLoader {
         let visible = 0;
 
         for (const entry of this.batch) {
-            if (this.feed.contains(entry) && !entry.hasAttribute(FILTERED)) visible++;
-            if (visible >= this.targetLoadCount) return true;
+            if (this.feed.contains(entry) && !entry.hasAttribute(FILTERED)) {
+                visible++;
+            }
+
+            if (visible >= this.targetLoadCount) {
+                return true;
+            }
         }
 
         return false;
     }
 
     continueLoading() {
-        if (!this.isCurrent() || !this.remainingPages || this.reachedTarget()) return this.stop();
+        if (!this.isCurrent() || !this.remainingPages || this.reachedTarget()) {
+            return this.stop();
+        }
 
         const { scroller, button } = findLoadControls(this.feed);
 
-        if (!button && !scroller) return this.stop();
+        if (!button && !scroller) {
+            return this.stop();
+        }
 
         this.remainingPages--;
         this.waitForPage();
