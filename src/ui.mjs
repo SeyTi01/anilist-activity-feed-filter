@@ -37,6 +37,7 @@ export class UIHandler {
             this.document.body.appendChild(button);
             this.cancelButton = button;
         }
+
         this.cancelButton.style.display = 'block';
     }
 

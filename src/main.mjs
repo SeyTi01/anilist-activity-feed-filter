@@ -11,6 +11,7 @@ function initializeApp() {
 
         return;
     }
+
     watchFeed(window, config);
 }
 

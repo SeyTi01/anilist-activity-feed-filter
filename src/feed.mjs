@@ -44,6 +44,7 @@ export function watchFeed(window, config) {
             path = window.location.pathname;
             routeEnabled = isAllowed(path, config.runOn);
         }
+
         if (!routeEnabled) return;
 
         let entries;

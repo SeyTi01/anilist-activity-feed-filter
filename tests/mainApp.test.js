@@ -40,6 +40,7 @@ describe('Built userscript', () => {
             expect(code).to.include(flag + ': false');
             code = code.replace(flag + ': false', flag + ': true');
         }
+
         window.eval(code);
     }
 
@@ -202,6 +203,7 @@ describe('Built userscript', () => {
             await flush();
             clock.tick(200);
         }
+
         expect(clicks).to.have.length(1);
         expect(scrolls).to.equal(0);
         clock.tick(15000);
@@ -324,6 +326,7 @@ describe('Built userscript', () => {
             clock.tick(200);
             await append(unliked);
         }
+
         expect(clicks).to.have.length(10);
         expect(clock.countTimers()).to.equal(0);
     });

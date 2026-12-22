@@ -17,6 +17,7 @@ export function validateConfig(config) {
 
             return;
         }
+
         const values = groups.flat();
         if (values.some(item => typeof item !== 'string')) {
             errors.push(`${path} should only contain strings`);
@@ -28,6 +29,7 @@ export function validateConfig(config) {
     if (!Number.isInteger(options?.targetLoadCount) || options.targetLoadCount <= 0) {
         errors.push('options.targetLoadCount should be a positive non-zero integer');
     }
+
     checkStrings('remove.containsStrings', remove?.containsStrings);
     checkStrings('options.linkedConditions', options?.linkedConditions, conditionNames);
     checkBooleans('remove', remove, Object.keys(booleanConditions));

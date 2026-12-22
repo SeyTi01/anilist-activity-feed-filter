@@ -18,6 +18,7 @@ export default [
             '@stylistic/quotes': ['error', 'single', { avoidEscape: true, allowTemplateLiterals: 'always' }],
             '@stylistic/padding-line-between-statements': [
                 'error',
+                { blankLine: 'always', prev: 'block-like', next: '*' },
                 { blankLine: 'always', prev: '*', next: 'return' },
             ],
             'no-unused-vars': 'error',
