@@ -5,9 +5,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import pkg from '../package.json' with { type: 'json' };
 import { config } from '../src/index.mjs';
-import { activities, image, listActivity, textActivity, video, youtube, loadMore, scroller } from './fixtures.mjs';
+import { activities, image, listActivity, textActivity, video, youtube, loadMore, scroller, settings } from './fixtures.mjs';
 
 const script = fs.readFileSync(path.join(import.meta.dirname, '../out/activityFeedFilter.user.js'), 'utf8');
+// Inject a whole settings object in jsdom, or use the bundled defaults when none is supplied.
+const testScript = script.replace('const config =', 'const config = window.bundledConfig = window.testConfig ??');
 const { uncommented: liked, unliked } = activities;
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
@@ -21,7 +23,15 @@ describe('Built userscript', () => {
     let errors;
     let observers;
 
-    function start({ route = '/home', flags = ['unliked'], cards = '', after = scroller, code = script } = {}) {
+    function start({
+        route = '/home',
+        cards = '',
+        after = scroller,
+        remove = { unliked: true },
+        options,
+        runOn,
+        useDefaults = false,
+    } = {}) {
         dom = new JSDOM('<body><div class="activity-feed">' + cards + '</div>' + after, {
             url: 'https://anilist.co' + route,
             runScripts: 'outside-only',
@@ -49,12 +59,11 @@ describe('Built userscript', () => {
         window.addEventListener('scroll', () => scrolls++);
         window.addEventListener('error', event => errors.push(event.message));
 
-        for (const flag of flags) {
-            expect(code).to.include(flag + ': false');
-            code = code.replace(flag + ': false', flag + ': true');
+        if (!useDefaults) {
+            window.testConfig = settings({ remove, options, runOn });
         }
 
-        window.eval(code);
+        window.eval(testScript);
     }
 
     function visibleCards() {
@@ -93,10 +102,7 @@ describe('Built userscript', () => {
     });
 
     it('ships a browser entry point with the package version and no active rules by default', async () => {
-        // Expose the editable defaults only in this test's copy of the userscript.
-        const code = script.replace('const config =', 'const config = window.bundledConfig =');
-
-        start({ flags: [], code });
+        start({ useDefaults: true });
         expect(script).to.match(/^\/\/ ==UserScript==/);
         expect(script.match(/^\/\/ @version\s+(\S+)/m)[1]).to.equal(pkg.version);
         expect(script).not.to.match(/require\(|module\.exports|^\s*(import|export)\s/m);
@@ -106,7 +112,7 @@ describe('Built userscript', () => {
     });
 
     it('shows a temporary error and leaves the feed untouched for invalid settings', () => {
-        start({ cards: unliked, code: script.replace('targetLoadCount: 2', 'targetLoadCount: 0') });
+        start({ cards: unliked, options: { targetLoadCount: 0 } });
         const error = document.querySelector('.config-error-message');
 
         expect(error.textContent).to.include('options.targetLoadCount');
@@ -121,9 +127,11 @@ describe('Built userscript', () => {
 
     it('combines reversed linked rules with case-insensitive strings', async () => {
         start({
-            flags: ['reverseConditions'],
-            code: script.replace('containsStrings: []', "containsStrings: ['READ CHAPTER']")
-                .replace('linkedConditions: []', "linkedConditions: [['unliked', 'containsStrings'], ['images']]"),
+            remove: { containsStrings: ['READ CHAPTER'] },
+            options: {
+                reverseConditions: true,
+                linkedConditions: [['unliked', 'containsStrings'], ['images']],
+            },
         });
         const manga = listActivity('Example manga', { manga: true, likes: 0 });
 
@@ -141,7 +149,7 @@ describe('Built userscript', () => {
         ['legacy YouTube embed', '<span class="youtube"></span>'],
     ]) {
         it('stops treating the card as text when delayed markdown adds a ' + kind, async () => {
-            start({ flags: ['text'], cards: textActivity('') });
+            start({ remove: { text: true }, cards: textActivity('') });
             expect(visibleCards()).to.be.empty;
             feed.querySelector('.markdown').innerHTML = markup;
             await flush();
@@ -149,20 +157,20 @@ describe('Built userscript', () => {
         });
     }
 
-    for (const [route, enabled, filters] of [
-        ['/home?x=1', [], true],
-        ['/anime/1/Cowboy-Bebop/social', [], true],
-        ['/manga/1/social/', [], true],
-        ['/social', [], false],
-        ['/social/', ['guestHome'], true],
-        ['/user/name/', [], false],
-        ['/user/name', ['profile'], true],
-        ['/user/name/social', ['profile'], false],
-        ['/homework', [], false],
-        ['/forum/?go=/home', [], false],
+    for (const [route, runOn, filters] of [
+        ['/home?x=1', {}, true],
+        ['/anime/1/Cowboy-Bebop/social', {}, true],
+        ['/manga/1/social/', {}, true],
+        ['/social', {}, false],
+        ['/social/', { guestHome: true }, true],
+        ['/user/name/', {}, false],
+        ['/user/name', { profile: true }, true],
+        ['/user/name/social', { profile: true }, false],
+        ['/homework', {}, false],
+        ['/forum/?go=/home', {}, false],
     ]) {
         it('respects route settings on ' + route, async () => {
-            start({ route, flags: ['unliked', ...enabled] });
+            start({ route, runOn });
             await append(liked + unliked);
             expect(visibleCards()).to.have.length(filters ? 1 : 2);
             expect(visibleCards()[0].querySelector('.likes .count')).to.exist;
@@ -218,7 +226,7 @@ describe('Built userscript', () => {
 
     for (const [rule, first, second] of [['images', 'gif', 'png'], ['gifs', 'jpg', 'GIF?v=1']]) {
         it('checks every image for ' + rule + ' in delayed markdown', async () => {
-            start({ flags: [rule] });
+            start({ remove: { [rule]: true } });
             await append(textActivity(''));
             feed.querySelector('.markdown').innerHTML = '<img src="/a.' + first + '">';
             await flush();
@@ -253,7 +261,7 @@ describe('Built userscript', () => {
     });
 
     it('keeps waiting when delayed markdown updates a card seen before the click', async () => {
-        start({ flags: ['images'], cards: textActivity('') + activities.text });
+        start({ remove: { images: true }, cards: textActivity('') + activities.text });
         clock.tick(200);
         document.querySelector('.load-more').click();
         feed.querySelector('.markdown').innerHTML = image;
@@ -266,7 +274,7 @@ describe('Built userscript', () => {
     });
 
     it('uses the adjacent guest scroller and counts unique cards across clicks and scrolls', async () => {
-        start({ route: '/social', flags: ['guestHome', 'unliked'], cards: unliked });
+        start({ route: '/social', runOn: { guestHome: true }, cards: unliked });
         clock.tick(200);
         expect(clicks).to.have.length(1);
         document.querySelector('.scroller').replaceChildren();
@@ -365,7 +373,7 @@ describe('Built userscript', () => {
     it('keeps progress through a scroll-only pause and stops when the original target is met', async () => {
         start({
             route: '/anime/1/Cowboy-Bebop/social',
-            flags: ['uncommented'],
+            remove: { uncommented: true },
             cards: activities.text + '<div class="scroller"></div>',
             after: '<aside>' + scroller + '</aside>',
         });
