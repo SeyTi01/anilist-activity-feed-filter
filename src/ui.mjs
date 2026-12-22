@@ -20,7 +20,37 @@ export class UIHandler {
         this.document = document;
         this.onCancel = onCancel;
         this.style = document.createElement('style');
-        this.style.textContent = `${ACTIVITY}[${FILTERED}] { display: none !important; }`;
+        this.style.textContent = `
+            ${ACTIVITY}[${FILTERED}] { display: none !important; }
+            .anilist-feed-limit {
+                ${POSITION}
+                z-index: 9999;
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                justify-content: center;
+                gap: 12px;
+                max-width: calc(100vw - 20px);
+                box-sizing: border-box;
+                padding: 10px 10px 10px 16px;
+                border-radius: 6px;
+                background: rgb(var(--color-background-blue-dark, 21, 31, 46));
+                color: white;
+                box-shadow: 0 3px 14px rgba(0, 0, 0, .2);
+                font: 500 15px/1.4 Roboto, sans-serif;
+            }
+            .anilist-feed-limit button {
+                border: 0;
+                border-radius: 4px;
+                padding: 8px 12px;
+                background: #3db4f2;
+                color: #0b1622;
+                font: inherit;
+                cursor: pointer;
+            }
+            .anilist-feed-limit button:hover { background: #75ceff; }
+            .anilist-feed-limit button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+        `;
         document.head.appendChild(this.style);
     }
 
@@ -49,7 +79,32 @@ export class UIHandler {
         }
     }
 
+    showLimit(onContinue) {
+        const prompt = this.document.createElement('div');
+        const message = this.document.createElement('span');
+        const button = this.document.createElement('button');
+
+        prompt.className = 'anilist-feed-limit';
+        message.setAttribute('role', 'status');
+        message.textContent = 'Search limit reached';
+        button.type = 'button';
+        button.textContent = 'Continue loading';
+        button.onclick = onContinue;
+        prompt.append(message, button);
+        this.document.body.appendChild(prompt);
+        this.limit = prompt;
+    }
+
+    hideLimit() {
+        if (this.limit) {
+            this.limit.querySelector('button').onclick = null;
+            this.limit.remove();
+            this.limit = null;
+        }
+    }
+
     dispose() {
+        this.hideLimit();
         this.style.remove();
         this.cancelButton?.removeEventListener('click', this.onCancel);
         this.cancelButton?.remove();

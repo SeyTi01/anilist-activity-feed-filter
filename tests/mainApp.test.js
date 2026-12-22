@@ -65,6 +65,19 @@ describe('Built userscript', () => {
         await flush();
     }
 
+    async function loadTenPages(card, lastPage = card) {
+        for (let page = 1; page <= 10; page++) {
+            clock.tick(200);
+            await append(page === 10 ? lastPage : card);
+        }
+
+        clock.tick(200);
+    }
+
+    function continueButton() {
+        return document.querySelector('.anilist-feed-limit button');
+    }
+
     afterEach(() => {
         // Closing jsdom clears the document and would queue teardown mutations.
         observers.forEach(observer => observer.disconnect());
@@ -341,15 +354,116 @@ describe('Built userscript', () => {
         expect(clock.countTimers()).to.equal(0);
     });
 
-    it('bounds consecutive requests even if every card is filtered', async () => {
+    it('keeps progress through a scroll-only pause and stops when the original target is met', async () => {
+        start({
+            route: '/anime/1/Cowboy-Bebop/social',
+            flags: ['uncommented'],
+            cards: activities.text + '<div class="scroller"></div>',
+            after: '<aside>' + scroller + '</aside>',
+        });
+        const first = feed.firstElementChild;
+
+        await loadTenPages(activities.uncommented);
+        expect(scrolls).to.equal(10);
+        expect(document.querySelector('.anilist-feed-limit').textContent).to.include('Search limit reached');
+        expect(continueButton().textContent).to.equal('Continue loading');
+        expect(document.querySelector('.cancel-button').style.display).to.equal('none');
+        expect(clock.countTimers()).to.equal(0);
+
+        continueButton().click();
+        expect(continueButton()).to.be.null;
+        expect(scrolls).to.equal(11);
+        expect(clicks).to.be.empty;
+        expect(document.querySelector('.cancel-button').style.display).to.equal('block');
+        await append(activities.text + activities.uncommented);
+        clock.tick(200);
+        expect(visibleCards()).to.deep.equal([first, feed.lastElementChild.previousElementSibling]);
+        expect(scrolls).to.equal(11);
+        expect(continueButton()).to.be.null;
+        expect(clock.countTimers()).to.equal(0);
+    });
+
+    it('counts the immediate click against each fresh ten-attempt budget', async () => {
         start({ cards: unliked });
-
-        for (let i = 0; i < 12; i++) {
-            clock.tick(200);
-            await append(unliked);
-        }
-
+        await loadTenPages(unliked);
         expect(clicks).to.have.length(10);
+        const controls = document.querySelector('.scroller');
+
+        controls.innerHTML = loadMore;
+        continueButton().click();
+        expect(clicks).to.have.length(11);
+        expect(clicks.at(-1)).to.equal(controls.firstElementChild);
+        await loadTenPages(unliked);
+        expect(clicks).to.have.length(20);
+        expect(clock.countTimers()).to.equal(0);
+        continueButton().click();
+        expect(clicks).to.have.length(21);
+        document.querySelector('.cancel-button').click();
+        await append(unliked);
+        clock.tick(200);
+        expect(clicks).to.have.length(21);
+        expect(continueButton()).to.be.null;
+        expect(clock.countTimers()).to.equal(0);
+    });
+
+    it('expires a continued request without offering another attempt on a late response', async () => {
+        start({ cards: unliked });
+        await loadTenPages(unliked);
+        continueButton().click();
+        clock.tick(15000);
+        expect(document.querySelector('.cancel-button').style.display).to.equal('none');
+        await append(unliked);
+        clock.tick(200);
+        expect(continueButton()).to.be.null;
+        expect(clicks).to.have.length(11);
+    });
+
+    it('skips the prompt when page ten meets the target', async () => {
+        start({ cards: liked });
+        await loadTenPages(unliked, liked);
+        expect(clicks).to.have.length(10);
+        expect(continueButton()).to.be.null;
+        expect(clock.countTimers()).to.equal(0);
+    });
+
+    it('skips the prompt when the feed ends on page ten', async () => {
+        start({ cards: unliked });
+        document.addEventListener('click', () => {
+            if (clicks.length === 10) {
+                document.querySelector('.scroller').remove();
+            }
+        });
+        await loadTenPages(unliked);
+        expect(clicks).to.have.length(10);
+        expect(continueButton()).to.be.null;
+    });
+
+    it('dismisses the prompt if later cards fill the target without another click', async () => {
+        start({ cards: liked });
+        await loadTenPages(unliked);
+        await append(unliked);
+        expect(continueButton()).to.exist;
+        expect(clock.countTimers()).to.equal(0);
+        await append(liked);
+        expect(continueButton()).to.be.null;
+        expect(clicks).to.have.length(10);
+    });
+
+    it('dismisses the prompt for a native Load More click or a feed replacement', async () => {
+        start({ cards: unliked });
+        await loadTenPages(unliked);
+        const previous = continueButton();
+
+        document.querySelector('.load-more').click();
+        expect(continueButton()).to.be.null;
+        previous.click();
+        expect(clicks).to.have.length(11);
+        await append(unliked);
+        await loadTenPages(unliked);
+        expect(continueButton()).to.exist;
+        feed.replaceWith(feed.cloneNode(false));
+        await flush();
+        expect(continueButton()).to.be.null;
         expect(clock.countTimers()).to.equal(0);
     });
 });
