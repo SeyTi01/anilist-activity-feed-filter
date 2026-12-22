@@ -1,69 +1,39 @@
-export class ConfigValidator {
-    constructor(config) {
-        this.config = config;
-        this.errors = [];
-    }
+import { conditionNames, switches } from './filter.mjs';
+import { routes } from './routes.mjs';
 
-    validateConfig() {
-        this._validatePositiveInteger('options.targetLoadCount');
-        this._validateStringArray('remove.containsStrings');
-        this._validateStringArray('options.linkedConditions');
-        this._validateLinkedConditions();
-        this._validateBooleanSettings([
-            'remove.uncommented',
-            'remove.unliked',
-            'remove.text',
-            'remove.images',
-            'remove.gifs',
-            'remove.videos',
-            'options.caseSensitive',
-            'options.reverseConditions',
-            'runOn.home',
-            'runOn.social',
-            'runOn.profile',
-            'runOn.guestHome'
-        ]);
+export function validateConfig(config) {
+    const errors = [];
+    const { remove, options, runOn } = config ?? {};
 
-        if (this.errors.length) {
-            throw new Error(`Anilist Activity Feed Filter: Script disabled due to configuration errors: ${this.errors.join(', ')}`);
+    function checkBooleans(section, values, names) {
+        for (const name of names) {
+            if (typeof values?.[name] !== 'boolean') errors.push(`${section}.${name} should be a boolean`);
         }
     }
 
-    _validateLinkedConditions() {
-        const groups = this._getConfigValue('options.linkedConditions');
-        if (!Array.isArray(groups)) return;
-        const linked = groups.flat();
-        const allowed = ['uncommented', 'unliked', 'text', 'images', 'gifs', 'videos', 'containsStrings'];
-        if (linked.some(cond => !allowed.includes(cond))) {
-            this.errors.push(`options.linkedConditions should only contain: ${allowed.join(', ')}`);
+    function checkStrings(path, groups, allowed) {
+        if (!Array.isArray(groups)) {
+            errors.push(`${path} should be an array`);
+            return;
+        }
+        const values = groups.flat();
+        if (values.some(item => typeof item !== 'string')) {
+            errors.push(`${path} should only contain strings`);
+        } else if (allowed && values.some(name => !allowed.includes(name))) {
+            errors.push(`${path} should only contain: ${allowed.join(', ')}`);
         }
     }
 
-    _validateBooleanSettings(paths) {
-        paths.forEach(path => {
-            if (typeof this._getConfigValue(path) !== 'boolean') {
-                this.errors.push(`${path} should be a boolean`);
-            }
-        });
+    if (!Number.isInteger(options?.targetLoadCount) || options.targetLoadCount <= 0) {
+        errors.push('options.targetLoadCount should be a positive non-zero integer');
     }
+    checkStrings('remove.containsStrings', remove?.containsStrings);
+    checkStrings('options.linkedConditions', options?.linkedConditions, conditionNames);
+    checkBooleans('remove', remove, Object.keys(switches));
+    checkBooleans('options', options, ['caseSensitive', 'reverseConditions']);
+    checkBooleans('runOn', runOn, Object.keys(routes));
 
-    _validateStringArray(path) {
-        const value = this._getConfigValue(path);
-        if (!Array.isArray(value)) {
-            this.errors.push(`${path} should be an array`);
-        } else if (!value.flat().every(item => typeof item === 'string')) {
-            this.errors.push(`${path} should only contain strings`);
-        }
-    }
-
-    _validatePositiveInteger(path) {
-        const value = this._getConfigValue(path);
-        if (!Number.isInteger(value) || value <= 0) {
-            this.errors.push(`${path} should be a positive non-zero integer`);
-        }
-    }
-
-    _getConfigValue(path) {
-        return path.split('.').reduce((obj, key) => obj?.[key], this.config);
+    if (errors.length) {
+        throw new Error(`Anilist Activity Feed Filter: Script disabled due to configuration errors: ${errors.join(', ')}`);
     }
 }

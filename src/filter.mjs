@@ -1,106 +1,67 @@
-import { FILTERED, SELECTORS } from './selectors.mjs';
+const VIDEO = 'video, span.youtube';
 
-export class ActivityHandler {
-    constructor(config) {
-        this.config = config;
-        this.conditions = {
-            uncommented: node => this._evaluateUncommentedRemoval(node),
-            unliked: node => this._evaluateUnlikedRemoval(node),
-            text: node => this._evaluateTextRemoval(node),
-            images: node => this._evaluateImageRemoval(node),
-            gifs: node => this._evaluateGifRemoval(node),
-            videos: node => this._evaluateVideoRemoval(node),
-            containsStrings: node => this._evaluateStringRemoval(node)
-        };
+function hasImage(node, gif) {
+    for (const image of node.querySelectorAll('img')) {
+        if (/\.gif(?:[?#]|$)/i.test(image.src) === gif) return true;
+    }
+    return false;
+}
+
+// These keys also define the boolean remove settings accepted by validation.
+export const switches = {
+    uncommented: node => !node.querySelector('div.action.replies')?.querySelector('span.count'),
+    unliked: node => !node.querySelector('div.action.likes')?.querySelector('span.count'),
+    text: node => node.matches('.activity-text, .activity-message') && !node.querySelector('img, ' + VIDEO),
+    images: node => hasImage(node, false),
+    gifs: node => hasImage(node, true),
+    videos: node => !!node.querySelector(VIDEO),
+};
+
+export const conditionNames = [...Object.keys(switches), 'containsStrings'];
+
+function asGroup(item) {
+    return Array.isArray(item) ? item.slice() : [item];
+}
+
+function conditionGroups(remove, linkedConditions) {
+    const linked = new Set(linkedConditions.flat());
+    let groups = [];
+
+    // A flat list requires every condition. In a mixed list, bare names stand alone.
+    if (linked.size) {
+        groups = linkedConditions.some(Array.isArray) ? linkedConditions.map(asGroup) : [[...linked]];
     }
 
-    processActivityNode(node) {
-        const groups = this._conditionGroups();
-        const matches = groups.some(group => group.every(name => this.conditions[name](node)));
-        // Reversing an empty filter must still leave the feed visible.
-        const hide = groups.length > 0 && (this.config.options.reverseConditions ? !matches : matches);
-        node.toggleAttribute(FILTERED, hide);
+    // A linked name participates only in its groups, even with its switch on.
+    for (const name of conditionNames) {
+        if (linked.has(name)) continue;
+        const enabled = name === 'containsStrings' ? remove[name].flat().length > 0 : remove[name];
+        if (enabled) groups.push([name]);
     }
+    return groups;
+}
 
-    _conditionGroups() {
-        const { remove, options: { linkedConditions } } = this.config;
-        const linked = new Set(linkedConditions.flat());
-        let groups = [];
+function keywordFilter(keywords, caseSensitive) {
+    const normalize = value => caseSensitive ? value : value.toLowerCase();
+    // Unlike linked conditions, a flat keyword list matches any single term.
+    const groups = keywords.map(item => asGroup(item).map(normalize));
+    return node => {
+        const text = normalize(node.textContent);
+        return groups.some(group => group.every(keyword => text.includes(keyword)));
+    };
+}
 
-        // A flat list is one group. In a mixed list, each bare name is its own group.
-        if (linked.size) {
-            groups = linkedConditions.some(Array.isArray)
-                ? linkedConditions.map(item => Array.isArray(item) ? item : [item])
-                : [linkedConditions];
-        }
+export function createFilter({ remove, options }) {
+    const { linkedConditions, reverseConditions, caseSensitive } = options;
+    const groups = conditionGroups(remove, linkedConditions);
+    if (!groups.length) return () => false;
 
-        // Linked conditions only participate in their groups, regardless of their switches.
-        for (const name of Object.keys(this.conditions)) {
-            if (linked.has(name)) continue;
-            const value = remove[name];
-            if (value === true || (Array.isArray(value) && value.flat().length > 0)) {
-                groups.push([name]);
-            }
-        }
-        return groups;
-    }
-
-    _evaluateStringRemoval(node) {
-        const { remove: { containsStrings }, options: { caseSensitive } } = this.config;
-
-        const matches = substr => {
-            const text = node.textContent;
-
-            return caseSensitive
-                ? text.includes(substr)
-                : text.toLowerCase().includes(substr.toLowerCase());
-        };
-
-        return containsStrings.some(group =>
-            Array.isArray(group)
-                ? group.every(matches)
-                : matches(group)
-        );
-    }
-
-    _evaluateTextRemoval(node) {
-        const hasTextClass =
-            node.classList.contains(SELECTORS.ACTIVITY.TEXT) || node.classList.contains(SELECTORS.ACTIVITY.MESSAGE);
-
-        return hasTextClass && !(
-            this._evaluateImageRemoval(node) ||
-            this._evaluateGifRemoval(node) ||
-            this._evaluateVideoRemoval(node)
-        );
-    }
-
-    _evaluateVideoRemoval(node) {
-        return node.querySelector(SELECTORS.CLASS.VIDEO) || node.querySelector(SELECTORS.SPAN.YOUTUBE);
-    }
-
-    _hasImage(node, gif) {
-        return Array.from(node.querySelectorAll(SELECTORS.CLASS.IMAGE)).some(img =>
-            /\.gif(?:[?#]|$)/i.test(img.src) === gif
-        );
-    }
-
-    _evaluateImageRemoval(node) {
-        return this._hasImage(node, false);
-    }
-
-    _evaluateGifRemoval(node) {
-        return this._hasImage(node, true);
-    }
-
-    _evaluateUncommentedRemoval(node) {
-        const replies = node.querySelector(SELECTORS.DIV.REPLIES);
-
-        return !replies || !replies.querySelector(SELECTORS.SPAN.COUNT);
-    }
-
-    _evaluateUnlikedRemoval(node) {
-        const likes = node.querySelector(SELECTORS.DIV.LIKES);
-
-        return !likes || !likes.querySelector(SELECTORS.SPAN.COUNT);
-    }
+    const checks = { ...switches, containsStrings: keywordFilter(remove.containsStrings, caseSensitive) };
+    return node => {
+        // Overlapping groups share results only until the next DOM update.
+        const results = {};
+        const matches = name => results[name] ??= checks[name](node);
+        const matched = groups.some(group => group.every(matches));
+        return reverseConditions ? !matched : matched;
+    };
 }

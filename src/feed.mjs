@@ -1,3 +1,4 @@
+import { isAllowed } from './routes.mjs';
 import { FILTERED, SELECTORS } from './selectors.mjs';
 
 const MAX_AUTO_PAGES = 10;
@@ -5,8 +6,8 @@ const PAGE_TIMEOUT_MS = 15000;
 const BATCH_DELAY_MS = 150;
 
 export class MainApp {
-    constructor(activityHandler, uiHandler, config) {
-        this.ac = activityHandler;
+    constructor(shouldHide, uiHandler, config) {
+        this.shouldHide = shouldHide;
         this.ui = uiHandler;
         this.config = config;
         this.ui.onCancel = () => this._stopLoading();
@@ -34,15 +35,6 @@ export class MainApp {
         this._update([]);
     }
 
-    _isUrlAllowed() {
-        const { runOn } = this.config;
-        const path = window.location.pathname;
-        return (runOn.home && /^\/home\/?$/.test(path))
-            || (runOn.guestHome && /^\/social\/?$/.test(path))
-            || (runOn.profile && /^\/user\/[^/]+\/?$/.test(path))
-            || (runOn.social && /^\/(?:anime|manga)\/\d+(?:\/[^/]+)?\/social\/?$/.test(path));
-    }
-
     _sameFeed() {
         return this.path === window.location.pathname && this.feed?.isConnected;
     }
@@ -55,7 +47,7 @@ export class MainApp {
                 this.feed.querySelectorAll(`[${FILTERED}]`).forEach(entry => entry.removeAttribute(FILTERED));
             }
             this.path = window.location.pathname;
-            this.feed = this._isUrlAllowed() ? document.querySelector('.activity-feed') : null;
+            this.feed = isAllowed(this.path, this.config.runOn) ? document.querySelector('.activity-feed') : null;
             if (!this.feed) return;
             this.initialBatch = true;
             this.seen = new WeakSet();
@@ -86,7 +78,7 @@ export class MainApp {
                 }
                 this.batch?.add(entry);
             }
-            this.ac.processActivityNode(entry);
+            entry.toggleAttribute(FILTERED, this.shouldHide(entry));
         }
         // Only new cards can advance a load. Markdown, ads and our own
         // controls must never acknowledge a pending request.

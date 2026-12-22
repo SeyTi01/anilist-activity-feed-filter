@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const script = fs.readFileSync(path.join(__dirname, '../out/activityFeedFilter.user.js'), 'utf8');
-const fixture = kind => fs.readFileSync(path.join(__dirname, 'data/activity-' + kind + '.html'), 'utf8');
+const { fixture } = require('./fixtures');
 const liked = fixture('uncommented');
 const unliked = fixture('unliked');
 const button = '<div class="load-more">Load More</div>';
