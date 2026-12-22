@@ -75,9 +75,21 @@ Editing User Script Files in Violentmonkey
 
 Use Node.js 22.13 or newer. From the repository root, run `npm ci` and then `npm test`. The tests rebuild the userscript and run offline against local fixtures. To build only, run `npm run build`.
 
+Run `npm run lint` to rebuild the userscript and check both the source and the generated bundle. `npm run lint:fix` applies automatic fixes outside `out/`, then rebuilds and checks everything.
+
+- Use four spaces for indentation. Always use braces for conditionals and loops, even for a single statement.
+- Keep imports together and declare one variable per statement. Leave a blank line after imports and after each group of declarations.
+- Leave a blank line before multiline blocks, standalone `return` and `throw` statements, and between a closing block and the next statement.
+
+Edit the modules in `src/`. Rollup bundles `main.mjs` into one readable userscript. The build takes the version from `package.json` and keeps the editable defaults from `config.mjs` at the top.
+
+- `validate.mjs` checks settings against the conditions in `filter.mjs` and the paths in `routes.mjs`.
+- `createFilter(config)` prepares the rules once and returns a function that decides whether to hide a card. It leaves the DOM untouched.
+- `watchFeed(window, config)` applies those decisions and returns a cleanup function. Call it before starting another watcher. Each feed has its own `FeedLoader` for pagination and cancellation.
+
 The browser file is `out/activityFeedFilter.user.js`. For a live check, use a temporary browser profile with just that copy enabled. Enable `runOn.guestHome` and `remove.uncommented`, then compare the [guest feed](https://anilist.co/social) before and after **Load More**. Check an anime or manga social page and a profile with its filter both enabled and disabled.
 
-Before releasing, keep the metadata and package versions aligned, update the changelog and test the generated file. Publishing is a separate manual step.
+Before releasing, update the package version and changelog and test the generated file. Publishing is a separate manual step.
 
 ## Author
 

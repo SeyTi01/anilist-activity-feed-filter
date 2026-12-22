@@ -1,30 +1,34 @@
 const { expect } = require('chai');
-const sinon = require('sinon');
+const { withGlobal } = require('@sinonjs/fake-timers');
 const { JSDOM } = require('jsdom');
 const fs = require('node:fs');
 const path = require('node:path');
+const { activities, image, listActivity, textActivity, video, youtube, loadMore, scroller } = require('./fixtures');
 
 const script = fs.readFileSync(path.join(__dirname, '../out/activityFeedFilter.user.js'), 'utf8');
-const fixture = kind => fs.readFileSync(path.join(__dirname, 'data/activity-' + kind + '.html'), 'utf8');
-const liked = fixture('uncommented');
-const unliked = fixture('unliked');
-const button = '<div class="load-more">Load More</div>';
-const scroller = '<div class="scroller">' + button + '</div>';
+const { uncommented: liked, unliked } = activities;
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 describe('Built userscript', () => {
-    let dom, document, feed, clock, clicks, scrolls, errors, observers;
+    let dom;
+    let document;
+    let feed;
+    let clock;
+    let clicks;
+    let scrolls;
+    let errors;
+    let observers;
 
     function start({ route = '/home', flags = ['unliked'], cards = '', after = scroller, code = script } = {}) {
-        dom = new JSDOM('<body><main class="activity-feed">' + cards + '</main>' + after, {
-            url: 'https://anilist.co' + route, runScripts: 'outside-only'
+        dom = new JSDOM('<body><div class="activity-feed">' + cards + '</div>' + after, {
+            url: 'https://anilist.co' + route,
+            runScripts: 'outside-only',
         });
         const { window } = dom;
+
         document = window.document;
-        feed = document.querySelector('main');
-        clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-        window.setTimeout = clock.setTimeout.bind(clock);
-        window.clearTimeout = clock.clearTimeout.bind(clock);
+        feed = document.querySelector('.activity-feed');
+        clock = withGlobal(window).install({ toFake: ['setTimeout', 'clearTimeout'] });
         errors = [];
         observers = [];
         window.MutationObserver = class extends window.MutationObserver {
@@ -33,17 +37,21 @@ describe('Built userscript', () => {
                 observers.push(this);
             }
         };
-        clicks = sinon.spy();
-        scrolls = sinon.spy();
-        document.addEventListener('click', event => {
-            if (event.target.matches('.load-more')) clicks(event.target);
+        clicks = [];
+        scrolls = 0;
+        document.addEventListener('click', (event) => {
+            if (event.target.matches('.load-more')) {
+                clicks.push(event.target);
+            }
         });
-        window.addEventListener('scroll', scrolls);
+        window.addEventListener('scroll', () => scrolls++);
         window.addEventListener('error', event => errors.push(event.message));
+
         for (const flag of flags) {
             expect(code).to.include(flag + ': false');
             code = code.replace(flag + ': false', flag + ': true');
         }
+
         window.eval(code);
     }
 
@@ -61,7 +69,7 @@ describe('Built userscript', () => {
         // Closing jsdom clears the document and would queue teardown mutations.
         observers.forEach(observer => observer.disconnect());
         dom.window.close();
-        sinon.restore();
+        clock.uninstall();
         expect(errors).to.deep.equal([]);
     });
 
@@ -69,31 +77,56 @@ describe('Built userscript', () => {
         start({ flags: [] });
         expect(script).to.match(/^\/\/ ==UserScript==/);
         expect(script.match(/^\/\/ @version\s+(\S+)/m)[1]).to.equal(require('../package.json').version);
-        expect(script).not.to.match(/require\(|module\.exports/);
+        expect(script).not.to.match(/require\(|module\.exports|^\s*(import|export)\s/m);
+        const editableConfig = fs.readFileSync(path.join(__dirname, '../src/config.mjs'), 'utf8')
+            .replace(/^export /, '').trim();
+
+        expect(script.replace(/^    /gm, '')).to.include(editableConfig);
         await append(unliked + liked);
         expect(visibleCards()).to.have.length(2);
+    });
+
+    it('shows a temporary error and leaves the feed untouched for invalid settings', () => {
+        start({ cards: unliked, code: script.replace('targetLoadCount: 2', 'targetLoadCount: 0') });
+        const error = document.querySelector('.config-error-message');
+
+        expect(error.textContent).to.include('options.targetLoadCount');
+        expect(observers).to.be.empty;
+        expect(visibleCards()).to.have.length(1);
+        clock.tick(5000);
+        expect(error.isConnected).to.be.false;
+        expect(clicks).to.have.length(0);
     });
 
     it('combines reversed linked rules with case-insensitive strings', async () => {
         start({
             flags: ['reverseConditions'],
             code: script.replace('containsStrings: []', "containsStrings: ['READ CHAPTER']")
-                .replace('linkedConditions: []', "linkedConditions: [['unliked', 'containsStrings'], ['images']]")
+                .replace('linkedConditions: []', "linkedConditions: [['unliked', 'containsStrings'], ['images']]"),
         });
-        await append(unliked.replace('status ', 'Read chapter ') + liked + unliked + fixture('images'));
+        const manga = listActivity('Example manga', { manga: true, likes: 0 });
+
+        await append(manga + liked + unliked + activities.images);
         const kept = visibleCards();
+
         expect(kept).to.have.length(2);
         expect(kept[0].textContent).to.include('Read chapter');
         expect(kept[1].querySelector('img')).to.exist;
     });
 
-    it('rechecks a text placeholder when the delayed post contains media', async () => {
-        start({ flags: ['text'], cards: '<div class="activity-entry activity-text"></div>' });
-        expect(visibleCards()).to.be.empty;
-        feed.firstElementChild.innerHTML = '<div class="markdown"><video></video></div>';
-        await flush();
-        expect(visibleCards()).to.have.length(1);
-    });
+    for (const [kind, markup] of [
+        ['native video', video],
+        ['YouTube embed', youtube],
+        ['legacy YouTube embed', '<span class="youtube"></span>'],
+    ]) {
+        it('stops treating the card as text when delayed markdown adds a ' + kind, async () => {
+            start({ flags: ['text'], cards: textActivity('') });
+            expect(visibleCards()).to.be.empty;
+            feed.querySelector('.markdown').innerHTML = markup;
+            await flush();
+            expect(visibleCards()).to.have.length(1);
+        });
+    }
 
     for (const [route, enabled, filters] of [
         ['/home?x=1', [], true],
@@ -105,7 +138,7 @@ describe('Built userscript', () => {
         ['/user/name', ['profile'], true],
         ['/user/name/social', ['profile'], false],
         ['/homework', [], false],
-        ['/forum/?go=/home', [], false]
+        ['/forum/?go=/home', [], false],
     ]) {
         it('respects route settings on ' + route, async () => {
             start({ route, flags: ['unliked', ...enabled] });
@@ -126,6 +159,7 @@ describe('Built userscript', () => {
     it('keeps hidden nodes in place for AniList and restores them on a disabled route', async () => {
         start({ cards: unliked });
         const card = feed.firstElementChild;
+
         expect(card).to.exist;
         expect(visibleCards()).to.be.empty;
         dom.window.history.pushState({}, '', '/forum');
@@ -146,11 +180,26 @@ describe('Built userscript', () => {
         expect(visibleCards()).to.have.length(1);
     });
 
+    it('finds a late feed on an enabled route and restores it on back navigation', async () => {
+        start({ route: '/forum' });
+        feed.remove();
+        dom.window.history.pushState({}, '', '/home');
+        await flush();
+        feed.innerHTML = unliked;
+        document.body.prepend(feed);
+        await flush();
+        expect(visibleCards()).to.be.empty;
+        dom.window.history.replaceState({}, '', '/forum');
+        dom.window.dispatchEvent(new dom.window.PopStateEvent('popstate'));
+        expect(visibleCards()).to.have.length(1);
+        expect(clock.countTimers()).to.equal(0);
+    });
+
     for (const [rule, first, second] of [['images', 'gif', 'png'], ['gifs', 'jpg', 'GIF?v=1']]) {
         it('checks every image for ' + rule + ' in delayed markdown', async () => {
             start({ flags: [rule] });
-            await append('<div class="activity-entry activity-text"></div>');
-            feed.firstChild.innerHTML = '<div class="markdown"><img src="/a.' + first + '"></div>';
+            await append(textActivity(''));
+            feed.querySelector('.markdown').innerHTML = '<img src="/a.' + first + '">';
             await flush();
             expect(visibleCards()).to.have.length(1);
             feed.querySelector('.markdown').insertAdjacentHTML('beforeend', '<img src="/b.' + second + '">');
@@ -163,49 +212,65 @@ describe('Built userscript', () => {
         start({ cards: liked + liked });
         clock.tick(200);
         const load = document.querySelector('.load-more');
+
         load.click();
         await flush();
+
         for (let i = 0; i < 3; i++) {
             document.body.append(document.createElement('aside'));
             await flush();
             clock.tick(200);
         }
-        expect(clicks.callCount).to.equal(1);
-        expect(scrolls.callCount).to.equal(0);
+
+        expect(clicks).to.have.length(1);
+        expect(scrolls).to.equal(0);
         clock.tick(15000);
         expect(document.querySelector('.cancel-button').style.display).to.equal('none');
         await append(unliked);
         clock.tick(200);
-        expect(clicks.callCount).to.equal(1);
+        expect(clicks).to.have.length(1);
     });
 
-    it('counts unique kept cards across button and scroll batches, then stops at the target', async () => {
-        start({ cards: unliked });
+    it('keeps waiting when delayed markdown updates a card seen before the click', async () => {
+        start({ flags: ['images'], cards: textActivity('') + activities.text });
         clock.tick(200);
-        expect(clicks.callCount).to.equal(1);
+        document.querySelector('.load-more').click();
+        feed.querySelector('.markdown').innerHTML = image;
+        await flush();
+        clock.tick(200);
+
+        expect(visibleCards()).to.have.length(1);
+        expect(clicks).to.have.length(1);
+        expect(document.querySelector('.cancel-button').style.display).to.equal('block');
+    });
+
+    it('uses the adjacent guest scroller and counts unique cards across clicks and scrolls', async () => {
+        start({ route: '/social', flags: ['guestHome', 'unliked'], cards: unliked });
+        clock.tick(200);
+        expect(clicks).to.have.length(1);
         document.querySelector('.scroller').replaceChildren();
         await append(liked);
         feed.firstElementChild.append(document.createElement('div'));
         await flush();
         clock.tick(200);
-        expect(scrolls.callCount).to.equal(1);
-        document.querySelector('.scroller').innerHTML = button;
+        expect(scrolls).to.equal(1);
+        document.querySelector('.scroller').innerHTML = loadMore;
         await append(liked);
         clock.tick(200);
-        expect(clicks.callCount).to.equal(1);
+        expect(clicks).to.have.length(1);
         expect(document.querySelector('.cancel-button').style.display).to.equal('none');
         expect(clock.countTimers()).to.equal(0);
     });
 
-    it('targets the nested activity scroller and ignores the forum control', async () => {
-        start({ cards: unliked + scroller, after: '<aside>' + scroller + '</aside>' });
+    it('uses the nested media scroller and ignores the forum control', async () => {
+        start({ route: '/anime/1/Cowboy-Bebop/social', cards: unliked + scroller, after: '<aside>' + scroller + '</aside>' });
         clock.tick(200);
-        expect(clicks.calledOnceWithExactly(feed.querySelector('.load-more'))).to.be.true;
+        expect(clicks).to.deep.equal([feed.querySelector('.load-more')]);
         document.querySelector('.cancel-button').click();
         document.querySelector('aside .load-more').click();
         await append(unliked);
         clock.tick(200);
-        expect(clicks.callCount).to.equal(2);
+        expect(clicks).to.have.length(2);
         expect(clock.countTimers()).to.equal(0);
     });
 
@@ -213,33 +278,78 @@ describe('Built userscript', () => {
         start({ cards: liked + liked });
         clock.tick(200);
         const load = document.querySelector('.load-more');
+
         load.click();
-        document.querySelector('.cancel-button').click();
+        const cancel = document.querySelector('.cancel-button');
+
+        cancel.click();
         await append(unliked);
         clock.tick(200);
         expect(visibleCards()).to.have.length(2);
-        expect(clicks.callCount).to.equal(1);
+        expect(clicks).to.have.length(1);
         load.click();
+        expect(document.querySelectorAll('.cancel-button')).to.have.length(1);
+        expect(cancel.style.display).to.equal('block');
         await append(unliked);
         clock.tick(200);
-        expect(clicks.callCount).to.equal(3);
+        expect(clicks).to.have.length(3);
+    });
+
+    it('does not restart a cancelled load when the first card arrives late', async () => {
+        start();
+        document.querySelector('.load-more').click();
+        document.querySelector('.cancel-button').click();
+        await append(unliked);
+        clock.tick(200);
+        expect(visibleCards()).to.be.empty;
+        expect(clicks).to.have.length(1);
+        expect(clock.countTimers()).to.equal(0);
+    });
+
+    it('does not restart a timed-out load when the first card arrives late', async () => {
+        start();
+        document.querySelector('.load-more').click();
+        clock.tick(15000);
+        await append(unliked);
+        clock.tick(200);
+        expect(clicks).to.have.length(1);
+        expect(clock.countTimers()).to.equal(0);
+    });
+
+    it('drops the previous load when AniList replaces the feed during a request', async () => {
+        start({ cards: unliked });
+        clock.tick(200);
+        expect(clicks).to.have.length(1);
+        const old = feed;
+
+        feed = document.createElement('div');
+        feed.className = 'activity-feed';
+        old.replaceWith(feed);
+        await flush();
+        expect(old.querySelector('[data-anilist-feed-filtered]')).to.be.null;
+        expect(clock.countTimers()).to.equal(0);
+        await append(liked + liked);
+        clock.tick(200);
+        expect(clicks).to.have.length(1);
     });
 
     it('stops a queued load when leaving the feed', async () => {
         start({ cards: unliked });
         dom.window.history.pushState({}, '', '/forum');
         clock.tick(200);
-        expect(clicks.callCount).to.equal(0);
+        expect(clicks).to.have.length(0);
         expect(clock.countTimers()).to.equal(0);
     });
 
     it('bounds consecutive requests even if every card is filtered', async () => {
         start({ cards: unliked });
+
         for (let i = 0; i < 12; i++) {
             clock.tick(200);
             await append(unliked);
         }
-        expect(clicks.callCount).to.equal(10);
+
+        expect(clicks).to.have.length(10);
         expect(clock.countTimers()).to.equal(0);
     });
 });

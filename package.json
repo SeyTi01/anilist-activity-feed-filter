@@ -5,13 +5,18 @@
   "scripts": {
     "build": "node scripts/createDeployVersion.js",
     "pretest": "npm run build",
-    "test": "mocha \"tests/*.test.js\""
+    "test": "mocha \"tests/*.test.js\"",
+    "prelint": "npm run build",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix --ignore-pattern out/ && npm run lint"
   },
   "devDependencies": {
+    "@sinonjs/fake-timers": "^13.0.5",
+    "@stylistic/eslint-plugin": "^6.1.0",
     "chai": "^5.2.1",
+    "eslint": "^10.17.0",
     "jsdom": "^26.1.0",
-    "lodash.merge": "^4.6.2",
     "mocha": "^11.7.1",
-    "sinon": "^21.0.0"
+    "rollup": "^4.71.1"
   }
 }

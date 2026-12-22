@@ -1,90 +1,36 @@
 const { expect } = require('chai');
-const { ConfigValidator } = require('../src/activityFeedFilter.user');
-const merge = require('lodash.merge');
+const { validateConfig } = require('../src/validate.mjs');
+const { config } = require('../src/config.mjs');
+const { settings } = require('./fixtures');
 
-describe('ConfigValidator', () => {
-    const defaultConfig = {
-        remove: {
-            uncommented: false,
-            unliked: false,
-            text: false,
-            images: false,
-            gifs: false,
-            videos: false,
-            containsStrings: [],
-        },
-        options: {
-            targetLoadCount: 10,
-            caseSensitive: false,
-            linkedConditions: [],
-            reverseConditions: false,
-        },
-        runOn: {
-            home: false,
-            social: false,
-            profile: false,
-            guestHome: false,
-        },
-    };
-
-    const generateMergedConfig = (configOverrides) => merge({}, defaultConfig, configOverrides);
-
-    const validateAndCheckErrors = (config, errorMessage) => {
-        it(`should validate the configuration and throw error: ${errorMessage}`, () => {
-            const validator = new ConfigValidator(config);
-            expect(() => validator.validateConfig()).to.throw(errorMessage);
-        });
-    };
-
-    const validConfig = generateMergedConfig({
-        remove: {
-            containsStrings: ['A'],
-            notContainsStrings: [['A']],
-        },
-        options: {
-            linkedConditions: ['uncommented', 'unliked', 'text', 'images', 'gifs', 'videos', 'containsStrings'],
-        },
+describe('Config validation', () => {
+    it('accepts the shipped defaults and every removal rule in a linked group', () => {
+        validateConfig(config);
+        validateConfig(settings({
+            remove: { containsStrings: ['A', ['B', 'C']] },
+            options: { linkedConditions: Object.keys(config.remove) },
+        }));
     });
 
-    const testCases = [
-        { config: validConfig, errorMessage: null },
-        {
-            config: generateMergedConfig({ options: { linkedConditions: 'images' } }),
-            errorMessage: /linkedConditions should be an array/,
-        },
-        {
-            config: generateMergedConfig({ remove: { containsStrings: [[['too deep']]] } }),
-            errorMessage: /containsStrings should only contain strings/,
-        },
+    for (const [overrides, error] of [
+        [{ options: { linkedConditions: 'images' } }, /linkedConditions should be an array/],
+        [{ options: { linkedConditions: [['unliked', 'unknown']] } }, /linkedConditions should only contain:/],
+        [{ remove: { containsStrings: [[['too deep']]] } }, /containsStrings should only contain strings/],
+        [{ remove: { uncommented: 'invalid', unliked: 123 } }, /uncommented should be a boolean.*unliked should be a boolean/],
+        [{ options: { targetLoadCount: 0 } }, /targetLoadCount should be a positive non-zero integer/],
+        [{ options: { targetLoadCount: 1.5 } }, /targetLoadCount should be a positive non-zero integer/],
+        [{ runOn: { guestHome: 1 } }, /runOn.guestHome should be a boolean/],
+    ]) {
+        it('rejects ' + JSON.stringify(overrides), () => {
+            expect(() => validateConfig(settings(overrides))).to.throw(error);
+        });
+    }
 
-        {
-            config: generateMergedConfig({
-                remove: {
-                    uncommented: 'invalid',
-                    unliked: 123,
-                    text: 'invalid',
-                },
-            }),
-            errorMessage: /should be a boolean/,
-        },
-        {
-            config: generateMergedConfig({
-                options: {
-                    targetLoadCount: 0,
-                },
-            }),
-            errorMessage: /should be a positive non-zero integer/,
-        },
-    ];
+    it('reports absent sections and accepts a corrected configuration on retry', () => {
+        const input = { ...config, remove: null };
 
-    testCases.forEach(({ config, errorMessage }) => {
-        if (errorMessage) {
-            validateAndCheckErrors(config, errorMessage);
-        } else {
-            it('should validateConfig a valid configuration without errors', () => {
-                const validator = new ConfigValidator(config);
-                expect(() => validator.validateConfig()).to.not.throw();
-            });
-        }
+        expect(() => validateConfig(input)).to.throw(/remove.images should be a boolean/);
+        input.remove = config.remove;
+        validateConfig(input);
     });
 });
