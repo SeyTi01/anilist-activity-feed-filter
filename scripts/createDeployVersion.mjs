@@ -1,12 +1,12 @@
-const path = require('node:path');
-const { rollup } = require('rollup');
-const { serializeCss } = require('./serializeCss.mjs');
-const { version } = require('../package.json');
+import path from 'node:path';
+import { rollup } from 'rollup';
+import { serializeCss } from './serializeCss.mjs';
+import pkg from '../package.json' with { type: 'json' };
 
 const metadata = `// ==UserScript==
 // @name         Anilist: Activity-Feed Filter
 // @namespace    https://github.com/SeyTi01/
-// @version      ${version}
+// @version      ${pkg.version}
 // @description  Control the content displayed in your activity feeds
 // @author       SeyTi01
 // @match        https://anilist.co/*
@@ -16,7 +16,7 @@ const metadata = `// ==UserScript==
 
 async function build() {
     const bundle = await rollup({
-        input: path.resolve(__dirname, '../src/main.mjs'),
+        input: path.resolve(import.meta.dirname, '../src/main.mjs'),
         plugins: [{
             name: 'inline-css',
             transform(source, id) {
@@ -33,7 +33,7 @@ async function build() {
 
     try {
         await bundle.write({
-            file: path.resolve(__dirname, '../out/activityFeedFilter.user.js'),
+            file: path.resolve(import.meta.dirname, '../out/activityFeedFilter.user.js'),
             format: 'iife',
             indent: '    ',
             banner: metadata + '\n',

@@ -9,7 +9,7 @@ export default [
         jsx: false,
     }),
     {
-        files: ['scripts/**/*.js', 'tests/**/*.js'],
+        files: ['tests/**/*.js'],
         languageOptions: { sourceType: 'commonjs' },
     },
     {
