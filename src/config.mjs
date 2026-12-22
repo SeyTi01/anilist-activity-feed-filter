@@ -1,23 +1,23 @@
 export const config = {
     remove: {
-        images: false, // Remove activities with images
-        gifs: false, // Remove activities with gifs
-        videos: false, // Remove activities with videos
-        text: false, // Remove activities with only text
-        uncommented: false, // Remove activities without comments
-        unliked: false, // Remove activities without likes
-        containsStrings: [], // Remove activities containing user-defined strings
+        images: false, // Excludes GIFs. Enable gifs separately.
+        gifs: false,
+        videos: false, // Includes YouTube embeds.
+        text: false, // Text posts and messages without media.
+        uncommented: false,
+        unliked: false,
+        containsStrings: [], // ['A', 'B'] matches either term. [['A', 'B']] requires both.
     },
     options: {
-        targetLoadCount: 2, // Minimum number of activities to display per "Load More" button click
-        caseSensitive: false, // Use case-sensitive matching for string-based removal
-        reverseConditions: false, // Display only posts that meet the specified removal conditions
-        linkedConditions: [], // Groups of conditions to be evaluated together
+        targetLoadCount: 2, // Minimum visible new cards on initial load and each Load More click.
+        caseSensitive: false,
+        reverseConditions: false, // Keep only matching cards. With no active rules, keep everything.
+        linkedConditions: [], // ['images', 'unliked'] requires both and overrides their individual switches.
     },
     runOn: {
-        home: true, // Run the script on the home feed
-        social: true, // Run the script on the 'Recent Activity' of anime/manga entries
-        profile: false, // Run the script on user profile feeds
-        guestHome: false, // Run the script on the home feed for non-user visitors
+        home: true,
+        social: true, // Recent Activity on anime and manga pages.
+        profile: false,
+        guestHome: false, // Signed-out feed at /social.
     },
 };

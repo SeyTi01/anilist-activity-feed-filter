@@ -1,4 +1,4 @@
-import { conditionNames, switches } from './filter.mjs';
+import { conditionNames, booleanConditions } from './filter.mjs';
 import { routes } from './routes.mjs';
 
 export function validateConfig(config) {
@@ -14,6 +14,7 @@ export function validateConfig(config) {
     function checkStrings(path, groups, allowed) {
         if (!Array.isArray(groups)) {
             errors.push(`${path} should be an array`);
+
             return;
         }
         const values = groups.flat();
@@ -29,7 +30,7 @@ export function validateConfig(config) {
     }
     checkStrings('remove.containsStrings', remove?.containsStrings);
     checkStrings('options.linkedConditions', options?.linkedConditions, conditionNames);
-    checkBooleans('remove', remove, Object.keys(switches));
+    checkBooleans('remove', remove, Object.keys(booleanConditions));
     checkBooleans('options', options, ['caseSensitive', 'reverseConditions']);
     checkBooleans('runOn', runOn, Object.keys(routes));
 

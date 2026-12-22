@@ -5,11 +5,15 @@
   "scripts": {
     "build": "node scripts/createDeployVersion.js",
     "pretest": "npm run build",
-    "test": "mocha \"tests/*.test.js\""
+    "test": "mocha \"tests/*.test.js\"",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix"
   },
   "devDependencies": {
     "@sinonjs/fake-timers": "^13.0.5",
+    "@stylistic/eslint-plugin": "^6.1.0",
     "chai": "^5.2.1",
+    "eslint": "^10.17.0",
     "jsdom": "^26.1.0",
     "mocha": "^11.7.1",
     "rollup": "^4.71.1"

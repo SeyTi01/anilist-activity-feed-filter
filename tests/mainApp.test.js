@@ -3,9 +3,9 @@ const { withGlobal } = require('@sinonjs/fake-timers');
 const { JSDOM } = require('jsdom');
 const fs = require('node:fs');
 const path = require('node:path');
+const { activities, image, listActivity, textActivity, video, youtube, loadMore, scroller } = require('./fixtures');
 
 const script = fs.readFileSync(path.join(__dirname, '../out/activityFeedFilter.user.js'), 'utf8');
-const { activities, listActivity, textActivity, video, youtube, loadMore, scroller } = require('./fixtures');
 const { uncommented: liked, unliked } = activities;
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
@@ -14,7 +14,8 @@ describe('Built userscript', () => {
 
     function start({ route = '/home', flags = ['unliked'], cards = '', after = scroller, code = script } = {}) {
         dom = new JSDOM('<body><div class="activity-feed">' + cards + '</div>' + after, {
-            url: 'https://anilist.co' + route, runScripts: 'outside-only'
+            url: 'https://anilist.co' + route,
+            runScripts: 'outside-only',
         });
         const { window } = dom;
         document = window.document;
@@ -30,7 +31,7 @@ describe('Built userscript', () => {
         };
         clicks = [];
         scrolls = 0;
-        document.addEventListener('click', event => {
+        document.addEventListener('click', (event) => {
             if (event.target.matches('.load-more')) clicks.push(event.target);
         });
         window.addEventListener('scroll', () => scrolls++);
@@ -87,7 +88,7 @@ describe('Built userscript', () => {
         start({
             flags: ['reverseConditions'],
             code: script.replace('containsStrings: []', "containsStrings: ['READ CHAPTER']")
-                .replace('linkedConditions: []', "linkedConditions: [['unliked', 'containsStrings'], ['images']]")
+                .replace('linkedConditions: []', "linkedConditions: [['unliked', 'containsStrings'], ['images']]"),
         });
         const manga = listActivity('Example manga', { manga: true, likes: 0 });
         await append(manga + liked + unliked + activities.images);
@@ -121,7 +122,7 @@ describe('Built userscript', () => {
         ['/user/name', ['profile'], true],
         ['/user/name/social', ['profile'], false],
         ['/homework', [], false],
-        ['/forum/?go=/home', [], false]
+        ['/forum/?go=/home', [], false],
     ]) {
         it('respects route settings on ' + route, async () => {
             start({ route, flags: ['unliked', ...enabled] });
@@ -210,8 +211,21 @@ describe('Built userscript', () => {
         expect(clicks).to.have.length(1);
     });
 
-    it('counts unique kept cards across button and scroll batches, then stops at the target', async () => {
-        start({ cards: unliked });
+    it('keeps waiting when delayed markdown updates a card seen before the click', async () => {
+        start({ flags: ['images'], cards: textActivity('') + activities.text });
+        clock.tick(200);
+        document.querySelector('.load-more').click();
+        feed.querySelector('.markdown').innerHTML = image;
+        await flush();
+        clock.tick(200);
+
+        expect(visibleCards()).to.have.length(1);
+        expect(clicks).to.have.length(1);
+        expect(document.querySelector('.cancel-button').style.display).to.equal('block');
+    });
+
+    it('uses the adjacent guest scroller and counts unique cards across clicks and scrolls', async () => {
+        start({ route: '/social', flags: ['guestHome', 'unliked'], cards: unliked });
         clock.tick(200);
         expect(clicks).to.have.length(1);
         document.querySelector('.scroller').replaceChildren();
@@ -228,8 +242,8 @@ describe('Built userscript', () => {
         expect(clock.countTimers()).to.equal(0);
     });
 
-    it('targets the nested activity scroller and ignores the forum control', async () => {
-        start({ cards: unliked + scroller, after: '<aside>' + scroller + '</aside>' });
+    it('uses the nested media scroller and ignores the forum control', async () => {
+        start({ route: '/anime/1/Cowboy-Bebop/social', cards: unliked + scroller, after: '<aside>' + scroller + '</aside>' });
         clock.tick(200);
         expect(clicks).to.deep.equal([feed.querySelector('.load-more')]);
         document.querySelector('.cancel-button').click();

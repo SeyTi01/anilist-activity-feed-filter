@@ -8,6 +8,7 @@ function initializeApp() {
         validateConfig(config);
     } catch (error) {
         showConfigError(document, error.message);
+
         return;
     }
     watchFeed(window, config);

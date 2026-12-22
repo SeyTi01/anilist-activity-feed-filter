@@ -4,24 +4,23 @@ const MAX_AUTO_PAGES = 10;
 const PAGE_TIMEOUT_MS = 15000;
 const BATCH_DELAY_MS = 150;
 
-function controls(feed) {
-    // Media pages nest the scroller. Home and profiles place it beside the feed.
-    const sibling = feed.nextElementSibling;
+function findLoadControls(feed) {
+    const adjacent = feed.nextElementSibling;
     const scroller = feed.querySelector(':scope > .scroller')
-        || (sibling?.matches('.scroller') ? sibling : null);
+        || (adjacent?.matches('.scroller') ? adjacent : null);
     const button = scroller?.querySelector(LOAD_MORE) || feed.querySelector(':scope > .load-more');
+
     return { scroller, button };
 }
 
 export class FeedLoader {
-    constructor(feed, target, ui, isCurrent) {
+    constructor(feed, targetLoadCount, ui, isCurrent) {
         this.feed = feed;
         this.window = feed.ownerDocument.defaultView;
-        this.target = target;
+        this.targetLoadCount = targetLoadCount;
         this.ui = ui;
         this.isCurrent = isCurrent;
-        this.seen = new WeakSet();
-        // The first page is already in flight. Only a manual click can restart a stopped batch.
+        this.seenInFeed = new WeakSet();
         this.startBatch();
     }
 
@@ -32,22 +31,21 @@ export class FeedLoader {
 
     handleClick(target) {
         const button = target.closest?.(LOAD_MORE);
-        if (!button || this.autoClick || !this.isCurrent() || button !== controls(this.feed).button) return;
+        if (!button || this.autoClick || !this.isCurrent() || button !== findLoadControls(this.feed).button) return;
         this.startBatch();
         this.waitForPage();
     }
 
-    receive(entries) {
-        // Count each card once per feed, including cards seen while loading was stopped.
-        let receivedPage = false;
+    recordEntries(entries) {
+        const previousSize = this.batch?.size;
+
         for (const entry of entries) {
-            if (this.seen.has(entry)) continue;
-            this.seen.add(entry);
+            if (this.seenInFeed.has(entry)) continue;
+            this.seenInFeed.add(entry);
             this.batch?.add(entry);
-            receivedPage = true;
         }
-        // Delayed markdown and unrelated mutations must never acknowledge a page.
-        if (receivedPage && this.batch) {
+
+        if (this.batch && this.batch.size > previousSize) {
             this.window.clearTimeout(this.timer);
             this.timer = this.window.setTimeout(() => this.continueLoading(), BATCH_DELAY_MS);
         }
@@ -63,21 +61,25 @@ export class FeedLoader {
         let visible = 0;
         for (const entry of this.batch) {
             if (this.feed.contains(entry) && !entry.hasAttribute(FILTERED)) visible++;
-            if (visible >= this.target) return true;
+            if (visible >= this.targetLoadCount) return true;
         }
+
         return false;
     }
 
     continueLoading() {
         if (!this.isCurrent() || !this.remainingPages || this.reachedTarget()) return this.stop();
 
-        const { scroller, button } = controls(this.feed);
+        const { scroller, button } = findLoadControls(this.feed);
         if (!button && !scroller) return this.stop();
+
         this.remainingPages--;
         this.waitForPage();
+
         if (!button) {
             // Between Load More buttons AniList waits for a scroll event.
             this.window.dispatchEvent(new this.window.Event('scroll'));
+
             return;
         }
 

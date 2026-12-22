@@ -4,26 +4,28 @@ import { isAllowed } from './routes.mjs';
 import { ACTIVITY, FILTERED } from './selectors.mjs';
 import { UIHandler } from './ui.mjs';
 
-function changedEntries(feed, records) {
+function affectedEntries(feed, records) {
     const entries = new Set();
     for (const { target, addedNodes } of records) {
         if (!feed.contains(target) || !addedNodes.length) continue;
-        // AniList sometimes renders markdown after inserting the card.
-        const card = target.closest(ACTIVITY);
-        if (card && !target.closest('.reply-wrap')) entries.add(card);
+
+        const updatedCard = target.closest(ACTIVITY);
+        if (updatedCard && !target.closest('.reply-wrap')) entries.add(updatedCard);
+
         for (const node of addedNodes) {
             if (node.nodeType !== node.ELEMENT_NODE || !feed.contains(node)) continue;
             if (node.matches(ACTIVITY)) entries.add(node);
             node.querySelectorAll(ACTIVITY).forEach(entry => entries.add(entry));
         }
     }
+
     return entries;
 }
 
 export function watchFeed(window, config) {
     const { document } = window;
     const shouldHide = createFilter(config);
-    let path, enabled, feed, loader;
+    let path, routeEnabled, feed, loader;
     const isCurrent = () => path === window.location.pathname && feed?.isConnected;
     const stopLoading = () => loader?.stop();
     const ui = new UIHandler(document, stopLoading);
@@ -38,16 +40,15 @@ export function watchFeed(window, config) {
     function update(records) {
         if (feed && !isCurrent()) releaseFeed();
 
-        // The observer also runs on non-feed pages. Match each route only once.
         if (path !== window.location.pathname) {
             path = window.location.pathname;
-            enabled = isAllowed(path, config.runOn);
+            routeEnabled = isAllowed(path, config.runOn);
         }
-        if (!enabled) return;
+        if (!routeEnabled) return;
 
         let entries;
         if (feed) {
-            entries = changedEntries(feed, records);
+            entries = affectedEntries(feed, records);
         } else {
             feed = document.querySelector('.activity-feed');
             if (!feed) return;
@@ -55,9 +56,9 @@ export function watchFeed(window, config) {
             entries = feed.querySelectorAll(ACTIVITY);
         }
 
-        // AniList keeps references to rendered cards for asynchronous updates.
+        // Removing a card breaks AniList’s pending updates to that node.
         for (const entry of entries) entry.toggleAttribute(FILTERED, shouldHide(entry));
-        loader.receive(entries);
+        loader.recordEntries(entries);
     }
 
     const observer = new window.MutationObserver(update);
