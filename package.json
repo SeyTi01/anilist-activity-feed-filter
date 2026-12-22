@@ -8,12 +8,13 @@
   "scripts": {
     "build": "node scripts/createDeployVersion.mjs",
     "pretest": "npm run build",
-    "test": "mocha \"tests/*.test.mjs\"",
+    "test": "mocha",
     "prelint": "npm run build",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix --ignore-pattern out/ && npm run lint"
   },
   "mocha": {
+    "spec": "tests/*.test.mjs",
     "require": "./tests/css-loader.mjs"
   },
   "devDependencies": {
