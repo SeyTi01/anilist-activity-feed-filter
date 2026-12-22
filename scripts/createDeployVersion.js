@@ -1,15 +1,33 @@
-const fs = require('node:fs');
 const path = require('node:path');
+const { rollup } = require('rollup');
 const { version } = require('../package.json');
 
-const root = path.resolve(__dirname, '..');
-const filename = 'activityFeedFilter.user.js';
-const source = fs.readFileSync(path.join(root, 'src', filename), 'utf8').replace(/\r\n/g, '\n');
-const marker = source.indexOf('// Node test exports');
-if (marker < 0 || source.match(/^\/\/ @version\s+(\S+)/m)?.[1] !== version) {
-    throw new Error('Check the Node test exports marker and userscript version.');
+const metadata = `// ==UserScript==
+// @name         Anilist: Activity-Feed Filter
+// @namespace    https://github.com/SeyTi01/
+// @version      ${version}
+// @description  Control the content displayed in your activity feeds
+// @author       SeyTi01
+// @match        https://anilist.co/*
+// @grant        none
+// @license      MIT
+// ==/UserScript==`;
+
+async function build() {
+    const bundle = await rollup({ input: path.resolve(__dirname, '../src/main.mjs') });
+    try {
+        await bundle.write({
+            file: path.resolve(__dirname, '../out/activityFeedFilter.user.js'),
+            format: 'iife',
+            indent: false,
+            banner: metadata,
+        });
+    } finally {
+        await bundle.close();
+    }
 }
 
-const output = source.slice(0, marker) + 'initializeApp();\n';
-fs.mkdirSync(path.join(root, 'out'), { recursive: true });
-fs.writeFileSync(path.join(root, 'out', filename), output);
+build().catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+});

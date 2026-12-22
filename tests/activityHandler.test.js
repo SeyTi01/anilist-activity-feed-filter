@@ -1,7 +1,7 @@
 const fs = require('fs');
 const jsdom = require('jsdom');
 const { expect } = require('chai');
-const { ActivityHandler } = require('../src/activityFeedFilter.user');
+const { ActivityHandler } = require('../src/filter.mjs');
 const merge = require('lodash.merge');
 
 const TEST_DATA_PATH = './tests/data/';

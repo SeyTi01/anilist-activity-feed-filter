@@ -1,7 +1,7 @@
 const chai = require('chai');
 const sinon = require('sinon');
 const { expect } = chai;
-const { UIHandler } = require('../src/activityFeedFilter.user');
+const { UIHandler } = require('../src/ui.mjs');
 const { JSDOM } = require('jsdom');
 
 describe('UIHandler', () => {
