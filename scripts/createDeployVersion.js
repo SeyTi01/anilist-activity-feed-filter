@@ -23,9 +23,7 @@ async function build() {
                     return null;
                 }
 
-                const css = source.replace(/[\\`$]/g, '\\$&');
-
-                return `export default \`${css}\`;`;
+                return `export default ${JSON.stringify(source)};`;
             },
         }],
     });
