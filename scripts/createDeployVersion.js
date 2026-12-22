@@ -1,5 +1,6 @@
 const path = require('node:path');
 const { rollup } = require('rollup');
+const { serializeCss } = require('./serializeCss.mjs');
 const { version } = require('../package.json');
 
 const metadata = `// ==UserScript==
@@ -25,7 +26,7 @@ async function build() {
 
                 const directive = '// eslint-disable-next-line @stylistic/quotes -- JSON requires double quotes.';
 
-                return `${directive}\nexport default ${JSON.stringify(source)};`;
+                return `${directive}\n${serializeCss(source)}`;
             },
         }],
     });
