@@ -4,6 +4,7 @@ import { JSDOM } from 'jsdom';
 import fs from 'node:fs';
 import path from 'node:path';
 import pkg from '../package.json' with { type: 'json' };
+import { config } from '../src/index.mjs';
 import { activities, image, listActivity, textActivity, video, youtube, loadMore, scroller } from './fixtures.mjs';
 
 const script = fs.readFileSync(path.join(import.meta.dirname, '../out/activityFeedFilter.user.js'), 'utf8');
@@ -92,14 +93,14 @@ describe('Built userscript', () => {
     });
 
     it('ships a browser entry point with the package version and no active rules by default', async () => {
-        start({ flags: [] });
+        // Expose the editable defaults only in this test's copy of the userscript.
+        const code = script.replace('const config =', 'const config = window.bundledConfig =');
+
+        start({ flags: [], code });
         expect(script).to.match(/^\/\/ ==UserScript==/);
         expect(script.match(/^\/\/ @version\s+(\S+)/m)[1]).to.equal(pkg.version);
         expect(script).not.to.match(/require\(|module\.exports|^\s*(import|export)\s/m);
-        const editableConfig = fs.readFileSync(path.join(import.meta.dirname, '../src/config.mjs'), 'utf8')
-            .replace(/^export /, '').trim();
-
-        expect(script.replace(/^    /gm, '')).to.include(editableConfig);
+        expect(dom.window.bundledConfig).to.deep.equal(config);
         await append(unliked + liked);
         expect(visibleCards()).to.have.length(2);
     });
