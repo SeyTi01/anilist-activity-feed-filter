@@ -10,7 +10,14 @@ const { uncommented: liked, unliked } = activities;
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 describe('Built userscript', () => {
-    let dom, document, feed, clock, clicks, scrolls, errors, observers;
+    let dom;
+    let document;
+    let feed;
+    let clock;
+    let clicks;
+    let scrolls;
+    let errors;
+    let observers;
 
     function start({ route = '/home', flags = ['unliked'], cards = '', after = scroller, code = script } = {}) {
         dom = new JSDOM('<body><div class="activity-feed">' + cards + '</div>' + after, {
@@ -18,6 +25,7 @@ describe('Built userscript', () => {
             runScripts: 'outside-only',
         });
         const { window } = dom;
+
         document = window.document;
         feed = document.querySelector('.activity-feed');
         clock = withGlobal(window).install({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -36,6 +44,7 @@ describe('Built userscript', () => {
         });
         window.addEventListener('scroll', () => scrolls++);
         window.addEventListener('error', event => errors.push(event.message));
+
         for (const flag of flags) {
             expect(code).to.include(flag + ': false');
             code = code.replace(flag + ': false', flag + ': true');
@@ -69,6 +78,7 @@ describe('Built userscript', () => {
         expect(script).not.to.match(/require\(|module\.exports|^\s*(import|export)\s/m);
         const editableConfig = fs.readFileSync(path.join(__dirname, '../src/config.mjs'), 'utf8')
             .replace(/^export /, '').trim();
+
         expect(script).to.include(editableConfig);
         await append(unliked + liked);
         expect(visibleCards()).to.have.length(2);
@@ -77,6 +87,7 @@ describe('Built userscript', () => {
     it('shows a temporary error and leaves the feed untouched for invalid settings', () => {
         start({ cards: unliked, code: script.replace('targetLoadCount: 2', 'targetLoadCount: 0') });
         const error = document.querySelector('.config-error-message');
+
         expect(error.textContent).to.include('options.targetLoadCount');
         expect(observers).to.be.empty;
         expect(visibleCards()).to.have.length(1);
@@ -92,8 +103,10 @@ describe('Built userscript', () => {
                 .replace('linkedConditions: []', "linkedConditions: [['unliked', 'containsStrings'], ['images']]"),
         });
         const manga = listActivity('Example manga', { manga: true, likes: 0 });
+
         await append(manga + liked + unliked + activities.images);
         const kept = visibleCards();
+
         expect(kept).to.have.length(2);
         expect(kept[0].textContent).to.include('Read chapter');
         expect(kept[1].querySelector('img')).to.exist;
@@ -144,6 +157,7 @@ describe('Built userscript', () => {
     it('keeps hidden nodes in place for AniList and restores them on a disabled route', async () => {
         start({ cards: unliked });
         const card = feed.firstElementChild;
+
         expect(card).to.exist;
         expect(visibleCards()).to.be.empty;
         dom.window.history.pushState({}, '', '/forum');
@@ -196,8 +210,10 @@ describe('Built userscript', () => {
         start({ cards: liked + liked });
         clock.tick(200);
         const load = document.querySelector('.load-more');
+
         load.click();
         await flush();
+
         for (let i = 0; i < 3; i++) {
             document.body.append(document.createElement('aside'));
             await flush();
@@ -260,8 +276,10 @@ describe('Built userscript', () => {
         start({ cards: liked + liked });
         clock.tick(200);
         const load = document.querySelector('.load-more');
+
         load.click();
         const cancel = document.querySelector('.cancel-button');
+
         cancel.click();
         await append(unliked);
         clock.tick(200);
@@ -301,6 +319,7 @@ describe('Built userscript', () => {
         clock.tick(200);
         expect(clicks).to.have.length(1);
         const old = feed;
+
         feed = document.createElement('div');
         feed.className = 'activity-feed';
         old.replaceWith(feed);
@@ -322,6 +341,7 @@ describe('Built userscript', () => {
 
     it('bounds consecutive requests even if every card is filtered', async () => {
         start({ cards: unliked });
+
         for (let i = 0; i < 12; i++) {
             clock.tick(200);
             await append(unliked);

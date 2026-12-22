@@ -34,6 +34,7 @@ function conditionGroups(remove, linkedConditions) {
     for (const name of conditionNames) {
         if (linkedNames.has(name)) continue;
         const enabled = name === 'containsStrings' ? remove[name].flat().length > 0 : remove[name];
+
         if (enabled) groups.push([name]);
     }
 
@@ -54,6 +55,7 @@ function keywordFilter(keywords, caseSensitive) {
 export function createFilter({ remove, options }) {
     const { linkedConditions, reverseConditions, caseSensitive } = options;
     const groups = conditionGroups(remove, linkedConditions);
+
     if (!groups.length) return () => false;
 
     const checks = { ...booleanConditions, containsStrings: keywordFilter(remove.containsStrings, caseSensitive) };

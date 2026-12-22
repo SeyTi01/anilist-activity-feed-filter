@@ -17,6 +17,7 @@ describe('Activity filtering', () => {
 
                     for (const [name, node] of cards) {
                         const matches = expectedMatches.includes(name);
+
                         expect(shouldHide(node), name).to.equal(reverseConditions ? !matches : matches);
                     }
                 });
@@ -92,6 +93,7 @@ describe('Activity filtering', () => {
         it(`leaves every card visible in both modes with ${description}`, () => {
             for (const reverseConditions of [false, true]) {
                 const shouldHide = createFilter(settings({ ...rules, options: { ...rules.options, reverseConditions } }));
+
                 for (const [name, node] of cards) expect(shouldHide(node), name).to.be.false;
             }
         });
@@ -99,11 +101,13 @@ describe('Activity filtering', () => {
 
     it('rechecks overlapping groups and a standalone keyword as the same card changes', () => {
         const node = JSDOM.fragment(activities.text).firstElementChild;
+
         for (const reverseConditions of [false, true]) {
             const shouldHide = createFilter(settings({
                 remove: { images: true, containsStrings: ['spoiler'] },
                 options: { reverseConditions, linkedConditions: [['images', 'unliked'], ['videos', 'unliked']] },
             }));
+
             for (const [markdown, likes, match] of [
                 ['ordinary post', 0, false],
                 [image, 1, false],

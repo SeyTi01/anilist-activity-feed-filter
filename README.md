@@ -75,7 +75,11 @@ Editing User Script Files in Violentmonkey
 
 Use Node.js 22.13 or newer. From the repository root, run `npm ci` and then `npm test`. The tests rebuild the userscript and run offline against local fixtures. To build only, run `npm run build`.
 
-Run `npm run lint` to check JavaScript style and `npm run lint:fix` to apply automatic fixes. Use four spaces for indentation. Leave a blank line before a standalone `return` and between a closing block and the next statement.
+Run `npm run lint` to check JavaScript style and `npm run lint:fix` to apply automatic fixes.
+
+- Use four spaces for indentation and braces for multiline control statements.
+- Keep imports together and declare one variable per statement. Leave a blank line after imports and after each group of declarations.
+- Leave a blank line before multiline blocks, standalone `return` and `throw` statements, and between a closing block and the next statement.
 
 Edit the modules in `src/`. Rollup bundles `main.mjs` into one readable userscript. The build takes the version from `package.json` and keeps the editable defaults from `config.mjs` at the top.
 

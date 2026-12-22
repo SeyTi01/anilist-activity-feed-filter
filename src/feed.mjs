@@ -6,10 +6,12 @@ import { UIHandler } from './ui.mjs';
 
 function affectedEntries(feed, records) {
     const entries = new Set();
+
     for (const { target, addedNodes } of records) {
         if (!feed.contains(target) || !addedNodes.length) continue;
 
         const updatedCard = target.closest(ACTIVITY);
+
         if (updatedCard && !target.closest('.reply-wrap')) entries.add(updatedCard);
 
         for (const node of addedNodes) {
@@ -25,7 +27,10 @@ function affectedEntries(feed, records) {
 export function watchFeed(window, config) {
     const { document } = window;
     const shouldHide = createFilter(config);
-    let path, routeEnabled, feed, loader;
+    let path;
+    let routeEnabled;
+    let feed;
+    let loader;
     const isCurrent = () => path === window.location.pathname && feed?.isConnected;
     const stopLoading = () => loader?.stop();
     const ui = new UIHandler(document, stopLoading);
@@ -48,6 +53,7 @@ export function watchFeed(window, config) {
         if (!routeEnabled) return;
 
         let entries;
+
         if (feed) {
             entries = affectedEntries(feed, records);
         } else {
@@ -63,9 +69,11 @@ export function watchFeed(window, config) {
     }
 
     const observer = new window.MutationObserver(update);
+
     observer.observe(document.body, { childList: true, subtree: true });
     const listeners = new window.AbortController();
     const { signal } = listeners;
+
     document.addEventListener('click', event => loader?.handleClick(event.target), { capture: true, signal });
     window.addEventListener('popstate', () => update([]), { signal });
     window.addEventListener('pagehide', stopLoading, { signal });

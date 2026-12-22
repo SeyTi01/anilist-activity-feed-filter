@@ -31,6 +31,7 @@ export class FeedLoader {
 
     handleClick(target) {
         const button = target.closest?.(LOAD_MORE);
+
         if (!button || this.autoClick || !this.isCurrent() || button !== findLoadControls(this.feed).button) return;
         this.startBatch();
         this.waitForPage();
@@ -59,6 +60,7 @@ export class FeedLoader {
 
     reachedTarget() {
         let visible = 0;
+
         for (const entry of this.batch) {
             if (this.feed.contains(entry) && !entry.hasAttribute(FILTERED)) visible++;
             if (visible >= this.targetLoadCount) return true;
@@ -71,6 +73,7 @@ export class FeedLoader {
         if (!this.isCurrent() || !this.remainingPages || this.reachedTarget()) return this.stop();
 
         const { scroller, button } = findLoadControls(this.feed);
+
         if (!button && !scroller) return this.stop();
 
         this.remainingPages--;
@@ -84,6 +87,7 @@ export class FeedLoader {
         }
 
         this.autoClick = true;
+
         try {
             button.click();
         } finally {

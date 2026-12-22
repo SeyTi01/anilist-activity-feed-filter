@@ -19,6 +19,7 @@ export function validateConfig(config) {
         }
 
         const values = groups.flat();
+
         if (values.some(item => typeof item !== 'string')) {
             errors.push(`${path} should only contain strings`);
         } else if (allowed && values.some(name => !allowed.includes(name))) {

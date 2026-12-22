@@ -12,11 +12,13 @@ describe('Feed lifecycle', () => {
         `, { url: 'https://anilist.co/home' });
         const { document } = window;
         const clock = withGlobal(window).install({ toFake: ['setTimeout', 'clearTimeout'] });
+
         try {
             const feed = document.querySelector('.activity-feed');
             const load = document.querySelector('.load-more');
             const card = feed.firstElementChild;
             const stop = watchFeed(window, settings({ remove: { unliked: true } }));
+
             expect(window.getComputedStyle(card).display).to.equal('none');
             load.click();
             expect(document.querySelector('.cancel-button')).to.exist;
@@ -33,6 +35,7 @@ describe('Feed lifecycle', () => {
             expect(clock.countTimers()).to.equal(0);
 
             const stopAgain = watchFeed(window, settings({ remove: { images: true } }));
+
             expect(window.getComputedStyle(card).display).to.equal('block');
             expect(window.getComputedStyle(feed.lastElementChild).display).to.equal('none');
             stopAgain();

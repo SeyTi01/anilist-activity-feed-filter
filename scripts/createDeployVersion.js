@@ -15,6 +15,7 @@ const metadata = `// ==UserScript==
 
 async function build() {
     const bundle = await rollup({ input: path.resolve(__dirname, '../src/main.mjs') });
+
     try {
         await bundle.write({
             file: path.resolve(__dirname, '../out/activityFeedFilter.user.js'),

@@ -4,6 +4,7 @@ const POSITION = 'position: fixed; bottom: 10px; right: 10px;';
 
 export function showConfigError(document, message) {
     const error = document.createElement('div');
+
     error.className = 'config-error-message';
     error.textContent = message;
     error.style.cssText = `${POSITION}
@@ -26,6 +27,7 @@ export class UIHandler {
     showCancelButton() {
         if (!this.cancelButton) {
             const button = this.document.createElement('button');
+
             button.type = 'button';
             button.className = 'cancel-button';
             button.textContent = 'Cancel';

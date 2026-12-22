@@ -28,6 +28,7 @@ describe('Config validation', () => {
 
     it('reports absent sections and accepts a corrected configuration on retry', () => {
         const input = { ...config, remove: null };
+
         expect(() => validateConfig(input)).to.throw(/remove.images should be a boolean/);
         input.remove = config.remove;
         validateConfig(input);
