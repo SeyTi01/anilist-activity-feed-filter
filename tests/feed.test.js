@@ -1,14 +1,26 @@
 const { expect } = require('chai');
 const { withGlobal } = require('@sinonjs/fake-timers');
 const { JSDOM } = require('jsdom');
-const fs = require('node:fs');
-const path = require('node:path');
-const { watchFeed } = require('../src/feed.mjs');
+const { bundleSource } = require('../scripts/bundleSource');
 const { settings, activities, scroller } = require('./fixtures');
 
-const styles = fs.readFileSync(path.join(__dirname, '../src/styles.css'), 'utf8');
-
 describe('Feed lifecycle', () => {
+    let watchFeed;
+
+    // Node cannot import CSS directly. Use the same transform as the userscript.
+    before(async () => {
+        const bundle = await bundleSource('feed.mjs');
+
+        try {
+            const { output } = await bundle.generate({ format: 'es' });
+            const feed = await import('data:text/javascript,' + encodeURIComponent(output[0].code));
+
+            watchFeed = feed.watchFeed;
+        } finally {
+            await bundle.close();
+        }
+    });
+
     it('releases cards, styles, listeners and timers before another configuration starts', async () => {
         const { window } = new JSDOM(`
             <div class="activity-feed">${activities.unliked}</div>
@@ -21,7 +33,7 @@ describe('Feed lifecycle', () => {
             const feed = document.querySelector('.activity-feed');
             const load = document.querySelector('.load-more');
             const card = feed.firstElementChild;
-            const stop = watchFeed(window, settings({ remove: { unliked: true } }), styles);
+            const stop = watchFeed(window, settings({ remove: { unliked: true } }));
 
             expect(window.getComputedStyle(card).display).to.equal('none');
             load.click();
@@ -38,7 +50,7 @@ describe('Feed lifecycle', () => {
             expect(document.querySelector('[data-anilist-feed-filtered], .cancel-button')).to.be.null;
             expect(clock.countTimers()).to.equal(0);
 
-            const stopAgain = watchFeed(window, settings({ remove: { images: true } }), styles);
+            const stopAgain = watchFeed(window, settings({ remove: { images: true } }));
 
             expect(window.getComputedStyle(card).display).to.equal('block');
             expect(window.getComputedStyle(feed.lastElementChild).display).to.equal('none');

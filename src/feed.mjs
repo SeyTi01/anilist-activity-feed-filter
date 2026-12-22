@@ -34,7 +34,7 @@ function affectedEntries(feed, records) {
     return entries;
 }
 
-export function watchFeed(window, config, styles) {
+export function watchFeed(window, config) {
     const { document } = window;
     const shouldHide = createFilter(config);
     let path;
@@ -43,7 +43,7 @@ export function watchFeed(window, config, styles) {
     let loader;
     const isCurrent = () => path === window.location.pathname && feed?.isConnected;
     const stopLoading = () => loader?.stop();
-    const ui = new UIHandler(document, stopLoading, styles);
+    const ui = new UIHandler(document, stopLoading);
 
     function releaseFeed() {
         stopLoading();

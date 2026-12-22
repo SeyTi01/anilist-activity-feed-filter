@@ -1,4 +1,6 @@
-function addStyles(document, styles) {
+import styles from './styles.css';
+
+function addStyles(document) {
     const style = document.createElement('style');
 
     style.textContent = styles;
@@ -7,8 +9,8 @@ function addStyles(document, styles) {
     return style;
 }
 
-export function showConfigError(document, message, styles) {
-    const style = addStyles(document, styles);
+export function showConfigError(document, message) {
+    const style = addStyles(document);
     const error = document.createElement('div');
 
     error.className = 'config-error-message anilist-feed-error';
@@ -21,10 +23,10 @@ export function showConfigError(document, message, styles) {
 }
 
 export class UIHandler {
-    constructor(document, onCancel, styles) {
+    constructor(document, onCancel) {
         this.document = document;
         this.onCancel = onCancel;
-        this.style = addStyles(document, styles);
+        this.style = addStyles(document);
     }
 
     showCancelButton() {
