@@ -1,13 +1,19 @@
 import { expect } from 'chai';
-import { JSDOM } from 'jsdom';
 import { createFilter } from '../src/index.mjs';
-import { activities, image, video, textActivity, settings } from './fixtures.mjs';
+import { activities, createFeedDom, image, video, textActivity, settings } from './fixtures.mjs';
 
 describe('Activity filtering', () => {
-    const cards = Object.entries(activities).map(([name, html]) => [name, JSDOM.fragment(html).firstElementChild]);
-
+    let dom;
+    let cards;
     const images = ['images', 'imagesUnliked', 'imagesVideos'];
     const videos = ['videos', 'videosYoutube', 'videosUncommented', 'imagesVideos'];
+
+    before(() => {
+        dom = createFeedDom({ cards: Object.values(activities).join('') });
+        cards = new Map(Object.keys(activities).map((name, index) => [name, dom.feed.children[index]]));
+    });
+
+    after(() => dom.dispose());
 
     for (const reverseConditions of [false, true]) {
         describe(reverseConditions ? 'Keep only matches' : 'Hide matches', () => {
@@ -102,7 +108,8 @@ describe('Activity filtering', () => {
     }
 
     it('rechecks overlapping groups and a standalone keyword as the same card changes', () => {
-        const node = JSDOM.fragment(activities.text).firstElementChild;
+        const node = cards.get('text').cloneNode(false);
+        const template = dom.document.createElement('template');
 
         for (const reverseConditions of [false, true]) {
             const shouldHide = createFilter(settings({
@@ -120,7 +127,8 @@ describe('Activity filtering', () => {
                 ['spoiler', 1, true],
                 [image + 'spoiler', 0, true],
             ]) {
-                node.innerHTML = JSDOM.fragment(textActivity(markdown, { likes })).firstElementChild.innerHTML;
+                template.innerHTML = textActivity(markdown, { likes });
+                node.replaceChildren(...template.content.firstElementChild.childNodes);
                 expect(shouldHide(node), `${markdown} with ${likes} likes`).to.equal(reverseConditions ? !match : match);
             }
         }
