@@ -1,18 +1,16 @@
 import { config } from './config.mjs';
 import { validateConfig } from './validate.mjs';
-import { createFilter } from './filter.mjs';
-import { MainApp } from './feed.mjs';
-import { UIHandler } from './ui.mjs';
+import { watchFeed } from './feed.mjs';
+import { showConfigError } from './ui.mjs';
 
 function initializeApp() {
-    const ui = new UIHandler();
     try {
         validateConfig(config);
     } catch (error) {
-        ui.displayErrorMessage(error.message);
+        showConfigError(document, error.message);
         return;
     }
-    new MainApp(createFilter(config), ui, config).initializeObserver();
+    watchFeed(window, config);
 }
 
 initializeApp();

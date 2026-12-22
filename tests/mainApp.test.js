@@ -74,6 +74,17 @@ describe('Built userscript', () => {
         expect(visibleCards()).to.have.length(2);
     });
 
+    it('shows a temporary error and leaves the feed untouched for invalid settings', () => {
+        start({ cards: unliked, code: script.replace('targetLoadCount: 2', 'targetLoadCount: 0') });
+        const error = document.querySelector('.config-error-message');
+        expect(error.textContent).to.include('options.targetLoadCount');
+        expect(observers).to.be.empty;
+        expect(visibleCards()).to.have.length(1);
+        clock.tick(5000);
+        expect(error.isConnected).to.be.false;
+        expect(clicks.callCount).to.equal(0);
+    });
+
     it('combines reversed linked rules with case-insensitive strings', async () => {
         start({
             flags: ['reverseConditions'],
@@ -214,15 +225,55 @@ describe('Built userscript', () => {
         clock.tick(200);
         const load = document.querySelector('.load-more');
         load.click();
-        document.querySelector('.cancel-button').click();
+        const cancel = document.querySelector('.cancel-button');
+        cancel.click();
         await append(unliked);
         clock.tick(200);
         expect(visibleCards()).to.have.length(2);
         expect(clicks.callCount).to.equal(1);
         load.click();
+        expect(document.querySelectorAll('.cancel-button')).to.have.length(1);
+        expect(cancel.style.display).to.equal('block');
         await append(unliked);
         clock.tick(200);
         expect(clicks.callCount).to.equal(3);
+    });
+
+    it('does not restart a cancelled load when the first card arrives late', async () => {
+        start();
+        document.querySelector('.load-more').click();
+        document.querySelector('.cancel-button').click();
+        await append(unliked);
+        clock.tick(200);
+        expect(visibleCards()).to.be.empty;
+        expect(clicks.callCount).to.equal(1);
+        expect(clock.countTimers()).to.equal(0);
+    });
+
+    it('does not restart a timed-out load when the first card arrives late', async () => {
+        start();
+        document.querySelector('.load-more').click();
+        clock.tick(15000);
+        await append(unliked);
+        clock.tick(200);
+        expect(clicks.callCount).to.equal(1);
+        expect(clock.countTimers()).to.equal(0);
+    });
+
+    it('drops the previous load when AniList replaces the feed during a request', async () => {
+        start({ cards: unliked });
+        clock.tick(200);
+        expect(clicks.callCount).to.equal(1);
+        const old = feed;
+        feed = document.createElement('main');
+        feed.className = 'activity-feed';
+        old.replaceWith(feed);
+        await flush();
+        expect(old.querySelector('[data-anilist-feed-filtered]')).to.be.null;
+        expect(clock.countTimers()).to.equal(0);
+        await append(liked + liked);
+        clock.tick(200);
+        expect(clicks.callCount).to.equal(1);
     });
 
     it('stops a queued load when leaving the feed', async () => {

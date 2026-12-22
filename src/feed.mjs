@@ -1,147 +1,72 @@
+import { createFilter } from './filter.mjs';
+import { FeedLoader } from './loader.mjs';
 import { isAllowed } from './routes.mjs';
-import { FILTERED, SELECTORS } from './selectors.mjs';
+import { ACTIVITY, FILTERED } from './selectors.mjs';
+import { UIHandler } from './ui.mjs';
 
-const MAX_AUTO_PAGES = 10;
-const PAGE_TIMEOUT_MS = 15000;
-const BATCH_DELAY_MS = 150;
+function changedEntries(feed, records) {
+    const entries = new Set();
+    for (const { target, addedNodes } of records) {
+        if (!feed.contains(target) || !addedNodes.length) continue;
+        // AniList sometimes renders markdown after inserting the card.
+        const card = target.closest(ACTIVITY);
+        if (card && !target.closest('.reply-wrap')) entries.add(card);
+        for (const node of addedNodes) {
+            if (node.nodeType !== node.ELEMENT_NODE || !feed.contains(node)) continue;
+            if (node.matches(ACTIVITY)) entries.add(node);
+            node.querySelectorAll(ACTIVITY).forEach(entry => entries.add(entry));
+        }
+    }
+    return entries;
+}
 
-export class MainApp {
-    constructor(shouldHide, uiHandler, config) {
-        this.shouldHide = shouldHide;
-        this.ui = uiHandler;
-        this.config = config;
-        this.ui.onCancel = () => this._stopLoading();
+export function watchFeed(window, config) {
+    const { document } = window;
+    const shouldHide = createFilter(config);
+    let path, feed, loader;
+    const current = () => path === window.location.pathname && feed?.isConnected;
+    const stopLoading = () => loader?.stop();
+    const ui = new UIHandler(document, stopLoading);
+
+    function releaseFeed() {
+        stopLoading();
+        loader = null;
+        feed?.querySelectorAll(`[${FILTERED}]`).forEach(entry => entry.removeAttribute(FILTERED));
+        feed = null;
     }
 
-    initializeObserver() {
+    function update(records) {
+        let entries;
+        if (current()) {
+            entries = changedEntries(feed, records);
+        } else {
+            releaseFeed();
+            path = window.location.pathname;
+            if (!isAllowed(path, config.runOn)) return;
+            feed = document.querySelector('.activity-feed');
+            if (!feed) return;
+            loader = new FeedLoader(feed, config.options.targetLoadCount, ui, current);
+            entries = feed.querySelectorAll(ACTIVITY);
+        }
+
         // AniList keeps references to rendered cards for asynchronous updates.
-        // Leave the nodes and their own display styles under AniList's control.
-        const style = document.createElement('style');
-        style.textContent = `.activity-entry[${FILTERED}] { display: none !important; }`;
-        document.head.appendChild(style);
-
-        this.observer = new MutationObserver(records => this._update(records));
-        this.observer.observe(document.body, { childList: true, subtree: true });
-        document.addEventListener('click', event => {
-            const button = event.target.closest?.(SELECTORS.DIV.BUTTON);
-            if (!button || this.autoClick || !this.feed || !this._sameFeed()) return;
-            if (button === this._loadButton()) {
-                this._startLoading();
-                this._waitForPage();
-            }
-        }, true);
-        window.addEventListener('popstate', () => this._update([]));
-        window.addEventListener('pagehide', () => this._stopLoading());
-        this._update([]);
+        for (const entry of entries) entry.toggleAttribute(FILTERED, shouldHide(entry));
+        loader.receive(entries);
     }
 
-    _sameFeed() {
-        return this.path === window.location.pathname && this.feed?.isConnected;
-    }
+    const observer = new window.MutationObserver(update);
+    observer.observe(document.body, { childList: true, subtree: true });
+    const listeners = new window.AbortController();
+    const { signal } = listeners;
+    document.addEventListener('click', event => loader?.handleClick(event.target), { capture: true, signal });
+    window.addEventListener('popstate', () => update([]), { signal });
+    window.addEventListener('pagehide', stopLoading, { signal });
+    update([]);
 
-    _update(records) {
-        const entries = new Set();
-        if (!this._sameFeed()) {
-            if (this.feed) {
-                this._stopLoading();
-                this.feed.querySelectorAll(`[${FILTERED}]`).forEach(entry => entry.removeAttribute(FILTERED));
-            }
-            this.path = window.location.pathname;
-            this.feed = isAllowed(this.path, this.config.runOn) ? document.querySelector('.activity-feed') : null;
-            if (!this.feed) return;
-            this.initialBatch = true;
-            this.seen = new WeakSet();
-            this.feed.querySelectorAll(SELECTORS.DIV.ACTIVITY).forEach(entry => entries.add(entry));
-        } else {
-            for (const { target, addedNodes } of records) {
-                if (!this.feed.contains(target) || !addedNodes.length) continue;
-                // AniList sometimes renders the markdown after inserting the card.
-                const card = target.closest(SELECTORS.DIV.ACTIVITY);
-                if (card && !target.closest('.reply-wrap')) entries.add(card);
-                for (const node of addedNodes) {
-                    if (node.nodeType !== Node.ELEMENT_NODE) continue;
-                    if (node.matches(SELECTORS.DIV.ACTIVITY)) entries.add(node);
-                    node.querySelectorAll(SELECTORS.DIV.ACTIVITY).forEach(entry => entries.add(entry));
-                }
-            }
-        }
-
-        let receivedPage = false;
-        for (const entry of entries) {
-            if (!this.feed.contains(entry)) continue;
-            if (!this.seen.has(entry)) {
-                this.seen.add(entry);
-                receivedPage = true;
-                if (this.initialBatch) {
-                    this.initialBatch = false;
-                    this._startLoading();
-                }
-                this.batch?.add(entry);
-            }
-            entry.toggleAttribute(FILTERED, this.shouldHide(entry));
-        }
-        // Only new cards can advance a load. Markdown, ads and our own
-        // controls must never acknowledge a pending request.
-        if (receivedPage && this.batch) {
-            clearTimeout(this.timer);
-            this.timer = setTimeout(() => this._continueLoading(), BATCH_DELAY_MS);
-        }
-    }
-
-    _scroller() {
-        // Media pages nest the scroller. Home and profiles place it beside the feed.
-        return this.feed.querySelector(':scope > .scroller')
-            || (this.feed.nextElementSibling?.matches('.scroller') ? this.feed.nextElementSibling : null);
-    }
-
-    _loadButton() {
-        return this._scroller()?.querySelector(SELECTORS.DIV.BUTTON)
-            || this.feed.querySelector(':scope > .load-more');
-    }
-
-    _startLoading() {
-        this._stopLoading();
-        this.batch = new Set();
-        this.remainingPages = MAX_AUTO_PAGES;
-    }
-
-    _waitForPage() {
-        this.ui.showCancelButton();
-        clearTimeout(this.timer);
-        this.timer = setTimeout(() => this._stopLoading(), PAGE_TIMEOUT_MS);
-    }
-
-    _continueLoading() {
-        const visible = [...this.batch].filter(entry => this.feed.contains(entry) && !entry.hasAttribute(FILTERED));
-        if (!this._sameFeed() || visible.length >= this.config.options.targetLoadCount || !this.remainingPages) {
-            this._stopLoading();
-            return;
-        }
-
-        const button = this._loadButton();
-        if (!button && !this._scroller()) {
-            this._stopLoading();
-            return;
-        }
-        this.remainingPages--;
-        this._waitForPage();
-        if (button) {
-            this.autoClick = true;
-            try {
-                button.click();
-            } finally {
-                this.autoClick = false;
-            }
-        } else {
-            // Between Load More buttons AniList waits for a scroll event.
-            window.dispatchEvent(new Event('scroll'));
-        }
-    }
-
-    _stopLoading() {
-        clearTimeout(this.timer);
-        this.timer = null;
-        this.batch = null;
-        this.ui.hideCancelButton();
-    }
+    return () => {
+        observer.disconnect();
+        listeners.abort();
+        releaseFeed();
+        ui.dispose();
+    };
 }
