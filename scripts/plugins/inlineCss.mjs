@@ -1,4 +1,4 @@
-import { serializeCss } from '../serializeCss.mjs';
+import { serializeCss } from '../helpers/index.mjs';
 
 export const inlineCss = {
     name: 'inline-css',
