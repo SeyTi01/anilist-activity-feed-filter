@@ -1,17 +1,13 @@
 import { expect } from 'chai';
 import { withGlobal } from '@sinonjs/fake-timers';
 import { JSDOM } from 'jsdom';
-import fs from 'node:fs';
-import path from 'node:path';
-import pkg from '../package.json' with { type: 'json' };
-import { config, initializeApp } from '../src/index.mjs';
-import { activities, image, listActivity, textActivity, video, youtube, loadMore, scroller, settings } from './fixtures.mjs';
+import { initializeApp } from '../src/index.mjs';
+import { activities, image, listActivity, textActivity, video, youtube, loadMore, scroller, settings, trackObservers } from './fixtures.mjs';
 
-const script = fs.readFileSync(path.join(import.meta.dirname, '../out/activityFeedFilter.user.js'), 'utf8');
 const { uncommented: liked, unliked } = activities;
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
-describe('Activity feed app', () => {
+describe('initializeApp', () => {
     let dom;
     let document;
     let feed;
@@ -28,11 +24,9 @@ describe('Activity feed app', () => {
         remove = { unliked: true },
         options,
         runOn,
-        useBundle = false,
     } = {}) {
         dom = new JSDOM('<body><div class="activity-feed">' + cards + '</div>' + after, {
             url: 'https://anilist.co' + route,
-            runScripts: 'outside-only',
         });
         const { window } = dom;
 
@@ -40,13 +34,7 @@ describe('Activity feed app', () => {
         feed = document.querySelector('.activity-feed');
         clock = withGlobal(window).install({ toFake: ['setTimeout', 'clearTimeout'] });
         errors = [];
-        observers = [];
-        window.MutationObserver = class extends window.MutationObserver {
-            constructor(callback) {
-                super(callback);
-                observers.push(this);
-            }
-        };
+        observers = trackObservers(window);
         clicks = [];
         scrolls = 0;
         document.addEventListener('click', (event) => {
@@ -57,11 +45,7 @@ describe('Activity feed app', () => {
         window.addEventListener('scroll', () => scrolls++);
         window.addEventListener('error', event => errors.push(event.message));
 
-        if (useBundle) {
-            window.eval(script);
-        } else {
-            initializeApp(window, settings({ remove, options, runOn }));
-        }
+        initializeApp(window, settings({ remove, options, runOn }));
     }
 
     function visibleCards() {
@@ -97,21 +81,6 @@ describe('Activity feed app', () => {
         dom.window.close();
         clock.uninstall();
         expect(errors).to.deep.equal([]);
-    });
-
-    it('ships a browser entry point with the package version and no active rules by default', async () => {
-        start({ useBundle: true });
-        expect(script).to.match(/^\/\/ ==UserScript==/);
-        expect(script.match(/^\/\/ @version\s+(\S+)/m)[1]).to.equal(pkg.version);
-        expect(script).not.to.match(/require\(|module\.exports|^\s*(import|export)\s/m);
-        const target = config.options.targetLoadCount;
-
-        for (let count = 1; count <= target; count++) {
-            await append(count === 1 ? unliked : liked);
-            clock.tick(200);
-            expect(visibleCards()).to.have.length(count);
-            expect(clicks).to.have.length(Math.min(count, target - 1));
-        }
     });
 
     it('shows a temporary error and leaves the feed untouched for invalid settings', () => {

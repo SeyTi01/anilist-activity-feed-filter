@@ -71,6 +71,19 @@ const activities = {
 const loadMore = '<div class="load-more">Load More</div>';
 const scroller = `<div class="scroller">${loadMore}</div>`;
 
+export function trackObservers(window) {
+    const observers = [];
+
+    window.MutationObserver = class extends window.MutationObserver {
+        constructor(callback) {
+            super(callback);
+            observers.push(this);
+        }
+    };
+
+    return observers;
+}
+
 function settings({ remove, options, runOn } = {}) {
     const defaults = structuredClone(config);
 
