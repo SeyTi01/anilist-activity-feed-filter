@@ -6,7 +6,7 @@
     "node": ">=22.15.0"
   },
   "scripts": {
-    "build": "node scripts/createDeployVersion.mjs",
+    "build": "rollup -c",
     "pretest": "npm run build",
     "test": "mocha",
     "prelint": "npm run build",
