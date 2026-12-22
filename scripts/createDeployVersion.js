@@ -1,5 +1,5 @@
 const path = require('node:path');
-const { bundleSource } = require('./bundleSource');
+const { rollup } = require('rollup');
 const { version } = require('../package.json');
 
 const metadata = `// ==UserScript==
@@ -14,7 +14,21 @@ const metadata = `// ==UserScript==
 // ==/UserScript==`;
 
 async function build() {
-    const bundle = await bundleSource('main.mjs');
+    const bundle = await rollup({
+        input: path.resolve(__dirname, '../src/main.mjs'),
+        plugins: [{
+            name: 'inline-css',
+            transform(source, id) {
+                if (!id.endsWith('.css')) {
+                    return null;
+                }
+
+                const css = source.replace(/[\\`$]/g, '\\$&');
+
+                return `export default \`${css}\`;`;
+            },
+        }],
+    });
 
     try {
         await bundle.write({

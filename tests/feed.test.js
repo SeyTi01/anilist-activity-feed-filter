@@ -1,27 +1,20 @@
 const { expect } = require('chai');
 const { withGlobal } = require('@sinonjs/fake-timers');
 const { JSDOM } = require('jsdom');
-const { bundleSource } = require('../scripts/bundleSource');
+const { register, registerHooks } = require('node:module');
+const { pathToFileURL } = require('node:url');
 const { settings, activities, scroller } = require('./fixtures');
 
+if (registerHooks) {
+    registerHooks(require('./css-loader.mjs'));
+} else {
+    // Node 22.13 and 22.14 only support asynchronous loader registration.
+    register('./css-loader.mjs', pathToFileURL(__filename));
+}
+
 describe('Feed lifecycle', () => {
-    let watchFeed;
-
-    // Node cannot import CSS directly. Use the same transform as the userscript.
-    before(async () => {
-        const bundle = await bundleSource('feed.mjs');
-
-        try {
-            const { output } = await bundle.generate({ format: 'es' });
-            const feed = await import('data:text/javascript,' + encodeURIComponent(output[0].code));
-
-            watchFeed = feed.watchFeed;
-        } finally {
-            await bundle.close();
-        }
-    });
-
     it('releases cards, styles, listeners and timers before another configuration starts', async () => {
+        const { watchFeed } = await import('../src/feed.mjs');
         const { window } = new JSDOM(`
             <div class="activity-feed">${activities.unliked}</div>
             ${scroller}
