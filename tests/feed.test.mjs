@@ -1,20 +1,12 @@
 import { expect } from 'chai';
-import { withGlobal } from '@sinonjs/fake-timers';
-import { JSDOM } from 'jsdom';
 import { watchFeed } from '../src/index.mjs';
-import { settings, activities, scroller } from './fixtures.mjs';
+import { activities, createFeedDom, settings } from './fixtures.mjs';
 
 describe('Feed lifecycle', () => {
     it('releases cards, styles, listeners and timers before another configuration starts', async () => {
-        const { window } = new JSDOM(`
-            <div class="activity-feed">${activities.unliked}</div>
-            ${scroller}
-        `, { url: 'https://anilist.co/home' });
-        const { document } = window;
-        const clock = withGlobal(window).install({ toFake: ['setTimeout', 'clearTimeout'] });
+        const { window, document, feed, clock, dispose } = createFeedDom({ cards: activities.unliked });
 
         try {
-            const feed = document.querySelector('.activity-feed');
             const load = document.querySelector('.load-more');
             const card = feed.firstElementChild;
             const stop = watchFeed(window, settings({ remove: { unliked: true } }));
@@ -40,8 +32,7 @@ describe('Feed lifecycle', () => {
             expect(window.getComputedStyle(feed.lastElementChild).display).to.equal('none');
             stopAgain();
         } finally {
-            window.close();
-            clock.uninstall();
+            dispose();
         }
     });
 });
