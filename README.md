@@ -19,6 +19,15 @@ Control the content displayed in your activity feeds.
 3. Confirm the installation in the manager. Open the script editor and enable the filters you want. All removal rules start off.
 4. Save the script and reload AniList. Back up your edited `config` before updating the script.
 
+### Download a branch build
+
+Each push to `main` or `dev`, including a merge, uploads the bundled userscript after lint and tests pass. Download the latest successful build via nightly.link or open the corresponding [GitHub Actions run](https://github.com/SeyTi01/anilist-activity-feed-filter/actions/workflows/test.yml) and download the `activityFeedFilter` artifact.
+
+- [Production (`main`) ZIP](https://nightly.link/SeyTi01/anilist-activity-feed-filter/workflows/test/main/activityFeedFilter.zip)
+- [Preview (`dev`) ZIP](https://nightly.link/SeyTi01/anilist-activity-feed-filter/workflows/test/dev/activityFeedFilter.zip)
+
+Extract `activityFeedFilter.user.js` and import it into your userscript manager. Back up your edited `config` before switching builds.
+
 ## Configuration
 
 Customize the script's behavior by editing the `config` object at the top of the script file. Below are the configuration options with their valid values:
