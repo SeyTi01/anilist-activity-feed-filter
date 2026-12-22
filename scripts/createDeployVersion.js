@@ -20,8 +20,14 @@ async function build() {
         await bundle.write({
             file: path.resolve(__dirname, '../out/activityFeedFilter.user.js'),
             format: 'iife',
-            indent: false,
-            banner: metadata,
+            indent: '    ',
+            banner: metadata + '\n',
+            plugins: [{
+                name: 'trim-wrapper-padding',
+                renderChunk(code) {
+                    return code.replace(/\n\n(?=\}\)\(\);\n?$)/, '\n');
+                },
+            }],
         });
     } finally {
         await bundle.close();

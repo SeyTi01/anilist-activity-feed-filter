@@ -81,7 +81,7 @@ describe('Built userscript', () => {
         const editableConfig = fs.readFileSync(path.join(__dirname, '../src/config.mjs'), 'utf8')
             .replace(/^export /, '').trim();
 
-        expect(script).to.include(editableConfig);
+        expect(script.replace(/^    /gm, '')).to.include(editableConfig);
         await append(unliked + liked);
         expect(visibleCards()).to.have.length(2);
     });

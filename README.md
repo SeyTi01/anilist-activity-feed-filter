@@ -75,7 +75,7 @@ Editing User Script Files in Violentmonkey
 
 Use Node.js 22.13 or newer. From the repository root, run `npm ci` and then `npm test`. The tests rebuild the userscript and run offline against local fixtures. To build only, run `npm run build`.
 
-Run `npm run lint` to check JavaScript style and `npm run lint:fix` to apply automatic fixes.
+Run `npm run lint` to rebuild the userscript and check both the source and the generated bundle. `npm run lint:fix` applies automatic fixes outside `out/`, then rebuilds and checks everything.
 
 - Use four spaces for indentation. Always use braces for conditionals and loops, even for a single statement.
 - Keep imports together and declare one variable per statement. Leave a blank line after imports and after each group of declarations.

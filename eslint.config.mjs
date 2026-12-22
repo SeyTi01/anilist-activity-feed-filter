@@ -3,7 +3,6 @@ import stylistic from '@stylistic/eslint-plugin';
 const declarations = ['const', 'let', 'var'];
 
 export default [
-    { ignores: ['out/**'] },
     stylistic.configs.customize({
         indent: 4,
         semi: true,

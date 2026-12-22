@@ -6,8 +6,9 @@
     "build": "node scripts/createDeployVersion.js",
     "pretest": "npm run build",
     "test": "mocha \"tests/*.test.js\"",
+    "prelint": "npm run build",
     "lint": "eslint .",
-    "lint:fix": "eslint . --fix"
+    "lint:fix": "eslint . --fix --ignore-pattern out/ && npm run lint"
   },
   "devDependencies": {
     "@sinonjs/fake-timers": "^13.0.5",
