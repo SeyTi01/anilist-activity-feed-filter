@@ -1,5 +1,5 @@
 const { expect } = require('chai');
-const sinon = require('sinon');
+const { withGlobal } = require('@sinonjs/fake-timers');
 const { JSDOM } = require('jsdom');
 const { watchFeed } = require('../src/feed.mjs');
 const { settings, fixture } = require('./fixtures');
@@ -11,9 +11,7 @@ describe('Feed lifecycle', () => {
             <div class="scroller"><div class="load-more"></div></div>
         `, { url: 'https://anilist.co/home' });
         const { document } = window;
-        const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-        window.setTimeout = clock.setTimeout.bind(clock);
-        window.clearTimeout = clock.clearTimeout.bind(clock);
+        const clock = withGlobal(window).install({ toFake: ['setTimeout', 'clearTimeout'] });
         try {
             const feed = document.querySelector('main');
             const load = document.querySelector('.load-more');
@@ -40,7 +38,7 @@ describe('Feed lifecycle', () => {
             stopAgain();
         } finally {
             window.close();
-            clock.restore();
+            clock.uninstall();
         }
     });
 });

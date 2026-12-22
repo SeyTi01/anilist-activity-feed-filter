@@ -8,10 +8,10 @@
     "test": "mocha \"tests/*.test.js\""
   },
   "devDependencies": {
+    "@sinonjs/fake-timers": "^13.0.5",
     "chai": "^5.2.1",
     "jsdom": "^26.1.0",
     "mocha": "^11.7.1",
-    "rollup": "^4.71.1",
-    "sinon": "^21.0.0"
+    "rollup": "^4.71.1"
   }
 }

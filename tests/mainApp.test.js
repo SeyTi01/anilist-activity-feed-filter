@@ -1,5 +1,5 @@
 const { expect } = require('chai');
-const sinon = require('sinon');
+const { withGlobal } = require('@sinonjs/fake-timers');
 const { JSDOM } = require('jsdom');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -22,9 +22,7 @@ describe('Built userscript', () => {
         const { window } = dom;
         document = window.document;
         feed = document.querySelector('main');
-        clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-        window.setTimeout = clock.setTimeout.bind(clock);
-        window.clearTimeout = clock.clearTimeout.bind(clock);
+        clock = withGlobal(window).install({ toFake: ['setTimeout', 'clearTimeout'] });
         errors = [];
         observers = [];
         window.MutationObserver = class extends window.MutationObserver {
@@ -33,12 +31,12 @@ describe('Built userscript', () => {
                 observers.push(this);
             }
         };
-        clicks = sinon.spy();
-        scrolls = sinon.spy();
+        clicks = [];
+        scrolls = 0;
         document.addEventListener('click', event => {
-            if (event.target.matches('.load-more')) clicks(event.target);
+            if (event.target.matches('.load-more')) clicks.push(event.target);
         });
-        window.addEventListener('scroll', scrolls);
+        window.addEventListener('scroll', () => scrolls++);
         window.addEventListener('error', event => errors.push(event.message));
         for (const flag of flags) {
             expect(code).to.include(flag + ': false');
@@ -61,7 +59,7 @@ describe('Built userscript', () => {
         // Closing jsdom clears the document and would queue teardown mutations.
         observers.forEach(observer => observer.disconnect());
         dom.window.close();
-        sinon.restore();
+        clock.uninstall();
         expect(errors).to.deep.equal([]);
     });
 
@@ -85,7 +83,7 @@ describe('Built userscript', () => {
         expect(visibleCards()).to.have.length(1);
         clock.tick(5000);
         expect(error.isConnected).to.be.false;
-        expect(clicks.callCount).to.equal(0);
+        expect(clicks).to.have.length(0);
     });
 
     it('combines reversed linked rules with case-insensitive strings', async () => {
@@ -199,29 +197,29 @@ describe('Built userscript', () => {
             await flush();
             clock.tick(200);
         }
-        expect(clicks.callCount).to.equal(1);
-        expect(scrolls.callCount).to.equal(0);
+        expect(clicks).to.have.length(1);
+        expect(scrolls).to.equal(0);
         clock.tick(15000);
         expect(document.querySelector('.cancel-button').style.display).to.equal('none');
         await append(unliked);
         clock.tick(200);
-        expect(clicks.callCount).to.equal(1);
+        expect(clicks).to.have.length(1);
     });
 
     it('counts unique kept cards across button and scroll batches, then stops at the target', async () => {
         start({ cards: unliked });
         clock.tick(200);
-        expect(clicks.callCount).to.equal(1);
+        expect(clicks).to.have.length(1);
         document.querySelector('.scroller').replaceChildren();
         await append(liked);
         feed.firstElementChild.append(document.createElement('div'));
         await flush();
         clock.tick(200);
-        expect(scrolls.callCount).to.equal(1);
+        expect(scrolls).to.equal(1);
         document.querySelector('.scroller').innerHTML = button;
         await append(liked);
         clock.tick(200);
-        expect(clicks.callCount).to.equal(1);
+        expect(clicks).to.have.length(1);
         expect(document.querySelector('.cancel-button').style.display).to.equal('none');
         expect(clock.countTimers()).to.equal(0);
     });
@@ -229,12 +227,12 @@ describe('Built userscript', () => {
     it('targets the nested activity scroller and ignores the forum control', async () => {
         start({ cards: unliked + scroller, after: '<aside>' + scroller + '</aside>' });
         clock.tick(200);
-        expect(clicks.calledOnceWithExactly(feed.querySelector('.load-more'))).to.be.true;
+        expect(clicks).to.deep.equal([feed.querySelector('.load-more')]);
         document.querySelector('.cancel-button').click();
         document.querySelector('aside .load-more').click();
         await append(unliked);
         clock.tick(200);
-        expect(clicks.callCount).to.equal(2);
+        expect(clicks).to.have.length(2);
         expect(clock.countTimers()).to.equal(0);
     });
 
@@ -248,13 +246,13 @@ describe('Built userscript', () => {
         await append(unliked);
         clock.tick(200);
         expect(visibleCards()).to.have.length(2);
-        expect(clicks.callCount).to.equal(1);
+        expect(clicks).to.have.length(1);
         load.click();
         expect(document.querySelectorAll('.cancel-button')).to.have.length(1);
         expect(cancel.style.display).to.equal('block');
         await append(unliked);
         clock.tick(200);
-        expect(clicks.callCount).to.equal(3);
+        expect(clicks).to.have.length(3);
     });
 
     it('does not restart a cancelled load when the first card arrives late', async () => {
@@ -264,7 +262,7 @@ describe('Built userscript', () => {
         await append(unliked);
         clock.tick(200);
         expect(visibleCards()).to.be.empty;
-        expect(clicks.callCount).to.equal(1);
+        expect(clicks).to.have.length(1);
         expect(clock.countTimers()).to.equal(0);
     });
 
@@ -274,14 +272,14 @@ describe('Built userscript', () => {
         clock.tick(15000);
         await append(unliked);
         clock.tick(200);
-        expect(clicks.callCount).to.equal(1);
+        expect(clicks).to.have.length(1);
         expect(clock.countTimers()).to.equal(0);
     });
 
     it('drops the previous load when AniList replaces the feed during a request', async () => {
         start({ cards: unliked });
         clock.tick(200);
-        expect(clicks.callCount).to.equal(1);
+        expect(clicks).to.have.length(1);
         const old = feed;
         feed = document.createElement('main');
         feed.className = 'activity-feed';
@@ -291,14 +289,14 @@ describe('Built userscript', () => {
         expect(clock.countTimers()).to.equal(0);
         await append(liked + liked);
         clock.tick(200);
-        expect(clicks.callCount).to.equal(1);
+        expect(clicks).to.have.length(1);
     });
 
     it('stops a queued load when leaving the feed', async () => {
         start({ cards: unliked });
         dom.window.history.pushState({}, '', '/forum');
         clock.tick(200);
-        expect(clicks.callCount).to.equal(0);
+        expect(clicks).to.have.length(0);
         expect(clock.countTimers()).to.equal(0);
     });
 
@@ -308,7 +306,7 @@ describe('Built userscript', () => {
             clock.tick(200);
             await append(unliked);
         }
-        expect(clicks.callCount).to.equal(10);
+        expect(clicks).to.have.length(10);
         expect(clock.countTimers()).to.equal(0);
     });
 });
