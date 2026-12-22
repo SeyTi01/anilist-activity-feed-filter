@@ -1,2 +1,2 @@
-export { serializeCss } from './serializeCss.mjs';
-export { metadata } from './userscriptMetadata.mjs';
+export * from './serializeCss.mjs';
+export * from './userscriptMetadata.mjs';

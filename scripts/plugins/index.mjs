@@ -1,2 +1,2 @@
-export { inlineCss } from './inlineCss.mjs';
-export { trimWrapperPadding } from './trimWrapperPadding.mjs';
+export * from './inlineCss.mjs';
+export * from './trimWrapperPadding.mjs';
