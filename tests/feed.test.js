@@ -2,18 +2,18 @@ const { expect } = require('chai');
 const { withGlobal } = require('@sinonjs/fake-timers');
 const { JSDOM } = require('jsdom');
 const { watchFeed } = require('../src/feed.mjs');
-const { settings, fixture } = require('./fixtures');
+const { settings, activities, scroller } = require('./fixtures');
 
 describe('Feed lifecycle', () => {
     it('releases cards, styles, listeners and timers before another configuration starts', async () => {
         const { window } = new JSDOM(`
-            <main class="activity-feed">${fixture('unliked')}</main>
-            <div class="scroller"><div class="load-more"></div></div>
+            <div class="activity-feed">${activities.unliked}</div>
+            ${scroller}
         `, { url: 'https://anilist.co/home' });
         const { document } = window;
         const clock = withGlobal(window).install({ toFake: ['setTimeout', 'clearTimeout'] });
         try {
-            const feed = document.querySelector('main');
+            const feed = document.querySelector('.activity-feed');
             const load = document.querySelector('.load-more');
             const card = feed.firstElementChild;
             const stop = watchFeed(window, settings({ remove: { unliked: true } }));
@@ -27,7 +27,7 @@ describe('Feed lifecycle', () => {
 
             load.click();
             window.dispatchEvent(new window.PopStateEvent('popstate'));
-            feed.insertAdjacentHTML('beforeend', fixture('images'));
+            feed.insertAdjacentHTML('beforeend', activities.images);
             await new Promise(resolve => setImmediate(resolve));
             expect(document.querySelector('[data-anilist-feed-filtered], .cancel-button')).to.be.null;
             expect(clock.countTimers()).to.equal(0);

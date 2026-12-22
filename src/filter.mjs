@@ -1,4 +1,4 @@
-const VIDEO = 'video, span.youtube';
+const VIDEO = 'video, lite-youtube, span.youtube';
 
 function hasImage(node, gif) {
     for (const image of node.querySelectorAll('img')) {

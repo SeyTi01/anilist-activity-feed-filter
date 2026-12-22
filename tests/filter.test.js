@@ -1,14 +1,10 @@
 const { expect } = require('chai');
 const { JSDOM } = require('jsdom');
 const { createFilter } = require('../src/filter.mjs');
-const { fixture, settings } = require('./fixtures');
+const { activities, image, video, textActivity, settings } = require('./fixtures');
 
 describe('Activity filtering', () => {
-    const cards = [
-        'unliked', 'uncommented', 'text', 'message', 'images', 'imagesUnliked', 'imagesVideos',
-        'gif', 'videos', 'videosYoutube', 'videosUncommented', 'containsString1', 'containsString2', 'containsStrings'
-    ].map(name => [name, JSDOM.fragment(fixture(name)).firstElementChild]);
-
+    const cards = Object.entries(activities).map(([name, html]) => [name, JSDOM.fragment(html).firstElementChild]);
     // Each row names all matching fixtures. Check every other card as a negative too.
     const cases = [
         [{ unliked: true }, {}, ['unliked', 'imagesUnliked']],
@@ -74,20 +70,24 @@ describe('Activity filtering', () => {
     }
 
     it('rechecks overlapping groups and a standalone keyword as the same card changes', () => {
-        const node = JSDOM.fragment('<div></div>').firstElementChild;
-        const liked = '<div class="action likes"><span class="count">1</span></div>';
+        const node = JSDOM.fragment(activities.text).firstElementChild;
         for (const reverseConditions of [false, true]) {
             const shouldHide = createFilter(settings({
                 remove: { images: true, containsStrings: ['spoiler'] },
                 options: { reverseConditions, linkedConditions: [['images', 'unliked'], ['videos', 'unliked']] },
             }));
-            for (const [html, match] of [
-                ['ordinary post', false], ['<img>' + liked, false], ['<video></video>' + liked, false],
-                ['<img>', true], ['<video></video>', true], ['<img><video></video>', true],
-                ['spoiler' + liked, true], ['<img>spoiler', true]
+            for (const [markdown, likes, match] of [
+                ['ordinary post', 0, false],
+                [image, 1, false],
+                [video, 1, false],
+                [image, 0, true],
+                [video, 0, true],
+                [image + video, 0, true],
+                ['spoiler', 1, true],
+                [image + 'spoiler', 0, true],
             ]) {
-                node.innerHTML = html;
-                expect(shouldHide(node), html).to.equal(reverseConditions ? !match : match);
+                node.innerHTML = JSDOM.fragment(textActivity(markdown, { likes })).firstElementChild.innerHTML;
+                expect(shouldHide(node), `${markdown} with ${likes} likes`).to.equal(reverseConditions ? !match : match);
             }
         }
     });

@@ -5,23 +5,20 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const script = fs.readFileSync(path.join(__dirname, '../out/activityFeedFilter.user.js'), 'utf8');
-const { fixture } = require('./fixtures');
-const liked = fixture('uncommented');
-const unliked = fixture('unliked');
-const button = '<div class="load-more">Load More</div>';
-const scroller = '<div class="scroller">' + button + '</div>';
+const { activities, listActivity, textActivity, video, youtube, loadMore, scroller } = require('./fixtures');
+const { uncommented: liked, unliked } = activities;
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 describe('Built userscript', () => {
     let dom, document, feed, clock, clicks, scrolls, errors, observers;
 
     function start({ route = '/home', flags = ['unliked'], cards = '', after = scroller, code = script } = {}) {
-        dom = new JSDOM('<body><main class="activity-feed">' + cards + '</main>' + after, {
+        dom = new JSDOM('<body><div class="activity-feed">' + cards + '</div>' + after, {
             url: 'https://anilist.co' + route, runScripts: 'outside-only'
         });
         const { window } = dom;
         document = window.document;
-        feed = document.querySelector('main');
+        feed = document.querySelector('.activity-feed');
         clock = withGlobal(window).install({ toFake: ['setTimeout', 'clearTimeout'] });
         errors = [];
         observers = [];
@@ -92,20 +89,27 @@ describe('Built userscript', () => {
             code: script.replace('containsStrings: []', "containsStrings: ['READ CHAPTER']")
                 .replace('linkedConditions: []', "linkedConditions: [['unliked', 'containsStrings'], ['images']]")
         });
-        await append(unliked.replace('status ', 'Read chapter ') + liked + unliked + fixture('images'));
+        const manga = listActivity('Example manga', { manga: true, likes: 0 });
+        await append(manga + liked + unliked + activities.images);
         const kept = visibleCards();
         expect(kept).to.have.length(2);
         expect(kept[0].textContent).to.include('Read chapter');
         expect(kept[1].querySelector('img')).to.exist;
     });
 
-    it('rechecks a text placeholder when the delayed post contains media', async () => {
-        start({ flags: ['text'], cards: '<div class="activity-entry activity-text"></div>' });
-        expect(visibleCards()).to.be.empty;
-        feed.firstElementChild.innerHTML = '<div class="markdown"><video></video></div>';
-        await flush();
-        expect(visibleCards()).to.have.length(1);
-    });
+    for (const [kind, markup] of [
+        ['native video', video],
+        ['YouTube embed', youtube],
+        ['legacy YouTube embed', '<span class="youtube"></span>'],
+    ]) {
+        it('stops treating the card as text when delayed markdown adds a ' + kind, async () => {
+            start({ flags: ['text'], cards: textActivity('') });
+            expect(visibleCards()).to.be.empty;
+            feed.querySelector('.markdown').innerHTML = markup;
+            await flush();
+            expect(visibleCards()).to.have.length(1);
+        });
+    }
 
     for (const [route, enabled, filters] of [
         ['/home?x=1', [], true],
@@ -176,8 +180,8 @@ describe('Built userscript', () => {
     for (const [rule, first, second] of [['images', 'gif', 'png'], ['gifs', 'jpg', 'GIF?v=1']]) {
         it('checks every image for ' + rule + ' in delayed markdown', async () => {
             start({ flags: [rule] });
-            await append('<div class="activity-entry activity-text"></div>');
-            feed.firstChild.innerHTML = '<div class="markdown"><img src="/a.' + first + '"></div>';
+            await append(textActivity(''));
+            feed.querySelector('.markdown').innerHTML = '<img src="/a.' + first + '">';
             await flush();
             expect(visibleCards()).to.have.length(1);
             feed.querySelector('.markdown').insertAdjacentHTML('beforeend', '<img src="/b.' + second + '">');
@@ -216,7 +220,7 @@ describe('Built userscript', () => {
         await flush();
         clock.tick(200);
         expect(scrolls).to.equal(1);
-        document.querySelector('.scroller').innerHTML = button;
+        document.querySelector('.scroller').innerHTML = loadMore;
         await append(liked);
         clock.tick(200);
         expect(clicks).to.have.length(1);
@@ -281,7 +285,7 @@ describe('Built userscript', () => {
         clock.tick(200);
         expect(clicks).to.have.length(1);
         const old = feed;
-        feed = document.createElement('main');
+        feed = document.createElement('div');
         feed.className = 'activity-feed';
         old.replaceWith(feed);
         await flush();
