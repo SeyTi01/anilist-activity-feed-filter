@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import { JSDOM } from 'jsdom';
-import { createFilter } from '../src/filter.mjs';
+import { createFilter } from '../src/index.mjs';
 import { activities, image, video, textActivity, settings } from './fixtures.mjs';
 
 describe('Activity filtering', () => {

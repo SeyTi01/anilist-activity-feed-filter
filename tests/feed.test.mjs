@@ -1,7 +1,7 @@
 import { expect } from 'chai';
 import { withGlobal } from '@sinonjs/fake-timers';
 import { JSDOM } from 'jsdom';
-import { watchFeed } from '../src/feed.mjs';
+import { watchFeed } from '../src/index.mjs';
 import { settings, activities, scroller } from './fixtures.mjs';
 
 describe('Feed lifecycle', () => {

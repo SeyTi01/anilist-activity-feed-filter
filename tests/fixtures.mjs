@@ -1,4 +1,4 @@
-import { config } from '../src/config.mjs';
+import { config } from '../src/index.mjs';
 
 function count(value) {
     return value ? `<span class="count">${value}</span>` : '';
