@@ -23,8 +23,8 @@ function changedEntries(feed, records) {
 export function watchFeed(window, config) {
     const { document } = window;
     const shouldHide = createFilter(config);
-    let path, feed, loader;
-    const current = () => path === window.location.pathname && feed?.isConnected;
+    let path, enabled, feed, loader;
+    const isCurrent = () => path === window.location.pathname && feed?.isConnected;
     const stopLoading = () => loader?.stop();
     const ui = new UIHandler(document, stopLoading);
 
@@ -36,16 +36,22 @@ export function watchFeed(window, config) {
     }
 
     function update(records) {
+        if (feed && !isCurrent()) releaseFeed();
+
+        // The observer also runs on non-feed pages. Match each route only once.
+        if (path !== window.location.pathname) {
+            path = window.location.pathname;
+            enabled = isAllowed(path, config.runOn);
+        }
+        if (!enabled) return;
+
         let entries;
-        if (current()) {
+        if (feed) {
             entries = changedEntries(feed, records);
         } else {
-            releaseFeed();
-            path = window.location.pathname;
-            if (!isAllowed(path, config.runOn)) return;
             feed = document.querySelector('.activity-feed');
             if (!feed) return;
-            loader = new FeedLoader(feed, config.options.targetLoadCount, ui, current);
+            loader = new FeedLoader(feed, config.options.targetLoadCount, ui, isCurrent);
             entries = feed.querySelectorAll(ACTIVITY);
         }
 

@@ -59,7 +59,7 @@ export function createFilter({ remove, options }) {
     const checks = { ...switches, containsStrings: keywordFilter(remove.containsStrings, caseSensitive) };
     return node => {
         // Overlapping groups share results only until the next DOM update.
-        const results = {};
+        const results = Object.create(null);
         const matches = name => results[name] ??= checks[name](node);
         const matched = groups.some(group => group.every(matches));
         return reverseConditions ? !matched : matched;

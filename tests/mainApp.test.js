@@ -69,7 +69,10 @@ describe('Built userscript', () => {
         start({ flags: [] });
         expect(script).to.match(/^\/\/ ==UserScript==/);
         expect(script.match(/^\/\/ @version\s+(\S+)/m)[1]).to.equal(require('../package.json').version);
-        expect(script).not.to.match(/require\(|module\.exports/);
+        expect(script).not.to.match(/require\(|module\.exports|^\s*(import|export)\s/m);
+        const editableConfig = fs.readFileSync(path.join(__dirname, '../src/config.mjs'), 'utf8')
+            .replace(/^export /, '').trim();
+        expect(script).to.include(editableConfig);
         await append(unliked + liked);
         expect(visibleCards()).to.have.length(2);
     });
@@ -155,6 +158,21 @@ describe('Built userscript', () => {
         feed.outerHTML = '<div class="activity-feed">' + liked + unliked + '</div>';
         await flush();
         expect(visibleCards()).to.have.length(1);
+    });
+
+    it('finds a late feed on an enabled route and restores it on back navigation', async () => {
+        start({ route: '/forum' });
+        feed.remove();
+        dom.window.history.pushState({}, '', '/home');
+        await flush();
+        feed.innerHTML = unliked;
+        document.body.prepend(feed);
+        await flush();
+        expect(visibleCards()).to.be.empty;
+        dom.window.history.replaceState({}, '', '/forum');
+        dom.window.dispatchEvent(new dom.window.PopStateEvent('popstate'));
+        expect(visibleCards()).to.have.length(1);
+        expect(clock.countTimers()).to.equal(0);
     });
 
     for (const [rule, first, second] of [['images', 'gif', 'png'], ['gifs', 'jpg', 'GIF?v=1']]) {

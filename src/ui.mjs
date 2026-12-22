@@ -46,6 +46,7 @@ export class UIHandler {
 
     dispose() {
         this.style.remove();
+        this.cancelButton?.removeEventListener('click', this.onCancel);
         this.cancelButton?.remove();
     }
 }
