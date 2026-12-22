@@ -1,8 +1,6 @@
 import { expect } from 'chai';
-import { withGlobal } from '@sinonjs/fake-timers';
-import { JSDOM } from 'jsdom';
 import { initializeApp } from '../src/index.mjs';
-import { activities, image, listActivity, textActivity, video, youtube, loadMore, scroller, settings, trackObservers } from './fixtures.mjs';
+import { activities, image, listActivity, textActivity, video, youtube, loadMore, scroller, settings, createFeedDom } from './fixtures.mjs';
 
 const { uncommented: liked, unliked } = activities;
 const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -14,43 +12,14 @@ describe('initializeApp', () => {
     let clock;
     let clicks;
     let scrolls;
-    let errors;
-    let observers;
+    let visibleCards;
 
-    function start({
-        route = '/home',
-        cards = '',
-        after = scroller,
-        remove = { unliked: true },
-        options,
-        runOn,
-    } = {}) {
-        dom = new JSDOM('<body><div class="activity-feed">' + cards + '</div>' + after, {
-            url: 'https://anilist.co' + route,
-        });
-        const { window } = dom;
-
-        document = window.document;
-        feed = document.querySelector('.activity-feed');
-        clock = withGlobal(window).install({ toFake: ['setTimeout', 'clearTimeout'] });
-        errors = [];
-        observers = trackObservers(window);
-        clicks = [];
+    function start({ route, cards, after, remove = { unliked: true }, options, runOn } = {}) {
+        dom = createFeedDom({ route, cards, after });
+        ({ document, feed, clock, clicks, visibleCards } = dom);
         scrolls = 0;
-        document.addEventListener('click', (event) => {
-            if (event.target.matches('.load-more')) {
-                clicks.push(event.target);
-            }
-        });
-        window.addEventListener('scroll', () => scrolls++);
-        window.addEventListener('error', event => errors.push(event.message));
-
-        initializeApp(window, settings({ remove, options, runOn }));
-    }
-
-    function visibleCards() {
-        return Array.from(document.querySelectorAll('.activity-entry'))
-            .filter(entry => dom.window.getComputedStyle(entry).display !== 'none');
+        dom.window.addEventListener('scroll', () => scrolls++);
+        initializeApp(dom.window, settings({ remove, options, runOn }));
     }
 
     async function append(html) {
@@ -75,13 +44,7 @@ describe('initializeApp', () => {
         return dom.window.getComputedStyle(document.querySelector('.cancel-button')).display;
     }
 
-    afterEach(() => {
-        // Closing jsdom clears the document and would queue teardown mutations.
-        observers.forEach(observer => observer.disconnect());
-        dom.window.close();
-        clock.uninstall();
-        expect(errors).to.deep.equal([]);
-    });
+    afterEach(() => dom.dispose());
 
     it('shows a temporary error and leaves the feed untouched for invalid settings', () => {
         start({ cards: unliked, options: { targetLoadCount: 0 } });
@@ -89,7 +52,7 @@ describe('initializeApp', () => {
 
         expect(error.textContent).to.include('options.targetLoadCount');
         expect(dom.window.getComputedStyle(error).position).to.equal('fixed');
-        expect(observers).to.be.empty;
+        expect(dom.observers).to.be.empty;
         expect(visibleCards()).to.have.length(1);
         clock.tick(5000);
         expect(error.isConnected).to.be.false;
