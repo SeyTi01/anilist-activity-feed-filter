@@ -1,6 +1,10 @@
 export function serializeCss(css) {
     const escaped = css.replace(/\\|`|\$\{/g, '\\$&').replaceAll('\r', '\\r');
 
-    // Start the first selector on its own line without adding a newline to the CSS.
-    return `export default \`\\\n${escaped}\`;`;
+    // Rollup leaves template contents untouched inside the four-space wrapper.
+    const indented = escaped.replace(/^(?=.)/gm, '        ');
+    const ending = css.endsWith('\n') ? '' : '\\\n';
+
+    // Drop the closing backtick's padding before removing the CSS line prefix.
+    return `export default \`\\\n${indented}${ending}    \`.slice(0, -4).replace(/^ {8}/gm, '');`;
 }
