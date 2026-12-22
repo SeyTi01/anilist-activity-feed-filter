@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import { config, validateConfig } from '../src/index.mjs';
-import { settings } from './fixtures.mjs';
+import { settings } from './fixtures/index.mjs';
 
 describe('Config validation', () => {
     it('accepts the shipped defaults and every removal rule in a linked group', () => {

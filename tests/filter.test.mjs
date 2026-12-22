@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import { createFilter } from '../src/index.mjs';
-import { activities, createFeedDom, image, video, textActivity, settings } from './fixtures.mjs';
+import { activities, createFeedDom, image, video, textActivity, settings } from './fixtures/index.mjs';
 
 describe('Activity filtering', () => {
     let dom;

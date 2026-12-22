@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import { watchFeed } from '../src/index.mjs';
-import { activities, createFeedDom, settings } from './fixtures.mjs';
+import { activities, createFeedDom, settings } from './fixtures/index.mjs';
 
 describe('Feed lifecycle', () => {
     it('releases cards, styles, listeners and timers before another configuration starts', async () => {

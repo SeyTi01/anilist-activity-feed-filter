@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import { initializeApp } from '../src/index.mjs';
-import { activities, image, listActivity, textActivity, video, youtube, loadMore, scroller, settings, createFeedDom } from './fixtures.mjs';
+import { activities, image, listActivity, textActivity, video, youtube, loadMore, scroller, settings, createFeedDom } from './fixtures/index.mjs';
 
 const { uncommented: liked, unliked } = activities;
 const flush = () => new Promise(resolve => setImmediate(resolve));

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import pkg from '../package.json' with { type: 'json' };
 import { config } from '../src/index.mjs';
-import { activities, createFeedDom } from './fixtures.mjs';
+import { activities, createFeedDom } from './fixtures/index.mjs';
 
 const script = fs.readFileSync(path.join(import.meta.dirname, '../out/activityFeedFilter.user.js'), 'utf8');
 
