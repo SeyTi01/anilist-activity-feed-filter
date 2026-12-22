@@ -48,7 +48,9 @@ Customize the script's behavior by editing the `config` object at the top of the
 
 The filter hides matching cards in place. It checks all images, so a post containing both a GIF and a still image matches either rule. Reload after editing your configuration.
 
-On the first batch and after each **Load More** click, the script tries to reach `targetLoadCount` visible new activities. It stops after ten automatic attempts, after 15 seconds without new cards, or when you select **Cancel**. AniList may wait until you scroll near the end of the feed before loading more.
+On the first batch and after each **Load More** click, the script tries to reach `targetLoadCount` visible new activities. If ten automatic attempts leave you short and more activities may be available, you’ll see **Search limit reached**. Select **Continue loading** to try up to ten more times. Activities already found still count toward the same target.
+
+Loading stops when you select **Cancel** or after 15 seconds without new cards.
 
 For `containsStrings`, a flat list matches **any** string. An inner list requires **all** its strings. For example, `[['A', 'B'], 'C']` matches posts with both A and B or with C alone.
 
@@ -73,7 +75,7 @@ Editing User Script Files in Violentmonkey
 
 ## Development
 
-Use Node.js 22.13 or newer. From the repository root, run `npm ci` and then `npm test`. The tests rebuild the userscript and run offline against local fixtures. To build only, run `npm run build`.
+Use Node.js 22.15 or newer. From the repository root, run `npm ci` and then `npm test`. The tests rebuild the userscript and run offline against local fixtures. To build only, run `npm run build`.
 
 Run `npm run lint` to rebuild the userscript and check both the source and the generated bundle. `npm run lint:fix` applies automatic fixes outside `out/`, then rebuilds and checks everything.
 
@@ -85,6 +87,7 @@ Edit the modules in `src/`. Rollup bundles `main.mjs` into one readable userscri
 
 - `validate.mjs` checks settings against the conditions in `filter.mjs` and the paths in `routes.mjs`.
 - `createFilter(config)` prepares the rules once and returns a function that decides whether to hide a card. It leaves the DOM untouched.
+- Rollup embeds `src/styles.css` in the userscript at build time.
 - `watchFeed(window, config)` applies those decisions and returns a cleanup function. Call it before starting another watcher. Each feed has its own `FeedLoader` for pagination and cancellation.
 
 The browser file is `out/activityFeedFilter.user.js`. For a live check, use a temporary browser profile with just that copy enabled. Enable `runOn.guestHome` and `remove.uncommented`, then compare the [guest feed](https://anilist.co/social) before and after **Load More**. Check an anime or manga social page and a profile with its filter both enabled and disabled.

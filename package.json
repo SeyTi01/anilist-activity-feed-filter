@@ -2,10 +2,13 @@
   "name": "anilist-activity-feed-filter",
   "version": "1.8.6",
   "private": true,
+  "engines": {
+    "node": ">=22.15.0"
+  },
   "scripts": {
-    "build": "node scripts/createDeployVersion.js",
+    "build": "rollup -c",
     "pretest": "npm run build",
-    "test": "mocha \"tests/*.test.js\"",
+    "test": "mocha",
     "prelint": "npm run build",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix --ignore-pattern out/ && npm run lint"

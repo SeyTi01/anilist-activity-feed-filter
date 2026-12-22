@@ -1,27 +1,32 @@
-import { ACTIVITY, FILTERED } from './selectors.mjs';
+import styles from './styles.css';
 
-const POSITION = 'position: fixed; bottom: 10px; right: 10px;';
+function addStyles(document) {
+    const style = document.createElement('style');
+
+    style.textContent = styles;
+    document.head.appendChild(style);
+
+    return style;
+}
 
 export function showConfigError(document, message) {
+    const style = addStyles(document);
     const error = document.createElement('div');
 
-    error.className = 'config-error-message';
+    error.className = 'config-error-message anilist-feed-error';
     error.textContent = message;
-    error.style.cssText = `${POSITION}
-        z-index: 10000; background-color: rgba(255,0,0,0.85); color: #fff;
-        padding: 12px 20px; border-radius: 4px; font: 1.4rem Roboto, sans-serif;
-        box-shadow: 0 2px 6px rgba(0,0,0,0.3);`;
     document.body.appendChild(error);
-    document.defaultView.setTimeout(() => error.remove(), 5000);
+    document.defaultView.setTimeout(() => {
+        error.remove();
+        style.remove();
+    }, 5000);
 }
 
 export class UIHandler {
     constructor(document, onCancel) {
         this.document = document;
         this.onCancel = onCancel;
-        this.style = document.createElement('style');
-        this.style.textContent = `${ACTIVITY}[${FILTERED}] { display: none !important; }`;
-        document.head.appendChild(this.style);
+        this.style = addStyles(document);
     }
 
     showCancelButton() {
@@ -29,27 +34,48 @@ export class UIHandler {
             const button = this.document.createElement('button');
 
             button.type = 'button';
-            button.className = 'cancel-button';
+            button.className = 'cancel-button anilist-feed-cancel';
             button.textContent = 'Cancel';
-            button.style.cssText = `${POSITION}
-                z-index: 9999; line-height: 1.3; box-sizing: border-box;
-                background-color: rgb(var(--color-background-blue-dark));
-                color: rgb(var(--color-text-bright)); font: 1.6rem Roboto, sans-serif;`;
             button.addEventListener('click', this.onCancel);
             this.document.body.appendChild(button);
             this.cancelButton = button;
         }
 
-        this.cancelButton.style.display = 'block';
+        this.cancelButton.hidden = false;
     }
 
     hideCancelButton() {
         if (this.cancelButton) {
-            this.cancelButton.style.display = 'none';
+            this.cancelButton.hidden = true;
+        }
+    }
+
+    showLimit(onContinue) {
+        const prompt = this.document.createElement('div');
+        const message = this.document.createElement('span');
+        const button = this.document.createElement('button');
+
+        prompt.className = 'anilist-feed-limit';
+        message.setAttribute('role', 'status');
+        message.textContent = 'Search limit reached';
+        button.type = 'button';
+        button.textContent = 'Continue loading';
+        button.onclick = onContinue;
+        prompt.append(message, button);
+        this.document.body.appendChild(prompt);
+        this.limit = prompt;
+    }
+
+    hideLimit() {
+        if (this.limit) {
+            this.limit.querySelector('button').onclick = null;
+            this.limit.remove();
+            this.limit = null;
         }
     }
 
     dispose() {
+        this.hideLimit();
         this.style.remove();
         this.cancelButton?.removeEventListener('click', this.onCancel);
         this.cancelButton?.remove();

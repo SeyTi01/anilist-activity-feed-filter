@@ -1,17 +1,14 @@
 import stylistic from '@stylistic/eslint-plugin';
+import { INDENT } from './scripts/index.mjs';
 
 const declarations = ['const', 'let', 'var'];
 
 export default [
     stylistic.configs.customize({
-        indent: 4,
+        indent: INDENT.length,
         semi: true,
         jsx: false,
     }),
-    {
-        files: ['scripts/**/*.js', 'tests/**/*.js'],
-        languageOptions: { sourceType: 'commonjs' },
-    },
     {
         rules: {
             '@stylistic/brace-style': ['error', '1tbs', { allowSingleLine: false }],

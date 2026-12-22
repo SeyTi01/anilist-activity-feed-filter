@@ -1,0 +1,12 @@
+import pkg from '../../package.json' with { type: 'json' };
+
+export const metadata = `// ==UserScript==
+// @name         Anilist: Activity-Feed Filter
+// @namespace    https://github.com/SeyTi01/
+// @version      ${pkg.version}
+// @description  Control the content displayed in your activity feeds
+// @author       SeyTi01
+// @match        https://anilist.co/*
+// @grant        none
+// @license      MIT
+// ==/UserScript==`;

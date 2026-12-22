@@ -1,5 +1,3 @@
-const { config } = require('../src/config.mjs');
-
 function count(value) {
     return value ? `<span class="count">${value}</span>` : '';
 }
@@ -68,17 +66,4 @@ const activities = {
     containsStrings: listActivity('String1 String2'),
 };
 
-const loadMore = '<div class="load-more">Load More</div>';
-const scroller = `<div class="scroller">${loadMore}</div>`;
-
-function settings({ remove, options, runOn } = {}) {
-    const defaults = structuredClone(config);
-
-    return {
-        remove: { ...defaults.remove, ...remove },
-        options: { ...defaults.options, ...options },
-        runOn: { ...defaults.runOn, ...runOn },
-    };
-}
-
-module.exports = { activities, listActivity, textActivity, image, video, youtube, loadMore, scroller, settings };
+export { activities, listActivity, textActivity, image, video, youtube };
