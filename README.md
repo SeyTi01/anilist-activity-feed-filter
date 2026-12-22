@@ -48,7 +48,7 @@ Customize the script's behavior by editing the `config` object at the top of the
 
 The filter hides matching cards in place. It checks all images, so a post containing both a GIF and a still image matches either rule. Reload after editing your configuration.
 
-On the first batch and after each **Load More** click, the script tries to reach `targetLoadCount` visible new activities. If ten automatic attempts leave you short and more activities may be available, you’ll see **Search limit reached**. Select **Continue loading** to try up to ten more times. Activities already found still count toward the same target.
+On the first batch and after each **Load More** click, the script tries to reach `targetLoadCount` visible new activities. If ten automatic attempts leave you short and more activities may be available, you’ll see [**Search limit reached**](docs/continue-loading.png). Select **Continue loading** to try up to ten more times. Activities already found still count toward the same target.
 
 Loading stops when you select **Cancel** or after 15 seconds without new cards.
 
