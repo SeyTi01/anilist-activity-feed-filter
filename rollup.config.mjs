@@ -1,6 +1,6 @@
 import { defineConfig } from 'rollup';
-import { inlineCss } from './scripts/inlineCss.mjs';
-import { trimWrapperPadding } from './scripts/trimWrapperPadding.mjs';
+import { inlineCss } from './scripts/plugins/inlineCss.mjs';
+import { trimWrapperPadding } from './scripts/plugins/trimWrapperPadding.mjs';
 import { metadata } from './scripts/userscriptMetadata.mjs';
 
 export default defineConfig({
