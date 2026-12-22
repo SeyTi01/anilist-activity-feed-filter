@@ -13,10 +13,6 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix --ignore-pattern out/ && npm run lint"
   },
-  "mocha": {
-    "spec": "tests/*.test.mjs",
-    "require": "./tests/css-loader.mjs"
-  },
   "devDependencies": {
     "@sinonjs/fake-timers": "^13.0.5",
     "@stylistic/eslint-plugin": "^6.1.0",
