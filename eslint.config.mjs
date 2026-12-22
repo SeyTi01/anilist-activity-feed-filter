@@ -1,10 +1,11 @@
 import stylistic from '@stylistic/eslint-plugin';
+import { INDENT } from './scripts/index.mjs';
 
 const declarations = ['const', 'let', 'var'];
 
 export default [
     stylistic.configs.customize({
-        indent: 4,
+        indent: INDENT.length,
         semi: true,
         jsx: false,
     }),
