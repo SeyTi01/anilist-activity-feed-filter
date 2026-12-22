@@ -1,14 +1,11 @@
 const { expect } = require('chai');
 const { withGlobal } = require('@sinonjs/fake-timers');
 const { JSDOM } = require('jsdom');
-const { registerHooks } = require('node:module');
+const { watchFeed } = require('../src/feed.mjs');
 const { settings, activities, scroller } = require('./fixtures');
-
-registerHooks(require('./css-loader.mjs'));
 
 describe('Feed lifecycle', () => {
     it('releases cards, styles, listeners and timers before another configuration starts', async () => {
-        const { watchFeed } = await import('../src/feed.mjs');
         const { window } = new JSDOM(`
             <div class="activity-feed">${activities.unliked}</div>
             ${scroller}

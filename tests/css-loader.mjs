@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
 
-export function load(url, context, nextLoad) {
+function load(url, context, nextLoad) {
     if (!url.endsWith('.css')) {
         return nextLoad(url, context);
     }
@@ -9,3 +10,5 @@ export function load(url, context, nextLoad) {
 
     return { format: 'module', source: `export default ${JSON.stringify(css)};`, shortCircuit: true };
 }
+
+registerHooks({ load });
