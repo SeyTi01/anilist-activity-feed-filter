@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
-import { serializeCss } from '../scripts/index.mjs';
+import { serializeCss } from '../../scripts/index.mjs';
 
 function load(url, context, nextLoad) {
     if (!url.endsWith('.css')) {
