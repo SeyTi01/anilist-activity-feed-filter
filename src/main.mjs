@@ -1,7 +1,4 @@
-import { config } from './config.mjs';
-import { validateConfig } from './validate.mjs';
-import { watchFeed } from './feed.mjs';
-import { showConfigError } from './ui.mjs';
+import { config, showConfigError, validateConfig, watchFeed } from './index.mjs';
 
 function initializeApp() {
     try {
