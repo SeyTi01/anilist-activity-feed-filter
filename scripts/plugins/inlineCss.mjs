@@ -7,8 +7,6 @@ export const inlineCss = {
             return null;
         }
 
-        const directive = '// eslint-disable-next-line @stylistic/quotes -- JSON requires double quotes.';
-
-        return `${directive}\n${serializeCss(source)}`;
+        return serializeCss(source);
     },
 };
