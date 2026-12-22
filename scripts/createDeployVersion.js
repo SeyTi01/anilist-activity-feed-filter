@@ -23,7 +23,9 @@ async function build() {
                     return null;
                 }
 
-                return `export default ${JSON.stringify(source)};`;
+                const directive = '// eslint-disable-next-line @stylistic/quotes -- JSON requires double quotes.';
+
+                return `${directive}\nexport default ${JSON.stringify(source)};`;
             },
         }],
     });

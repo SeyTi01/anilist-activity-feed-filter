@@ -32,9 +32,4 @@ export default [
             'one-var': ['error', 'never'],
         },
     },
-    {
-        files: ['out/activityFeedFilter.user.js'],
-        // JSON.stringify emits double quotes for the embedded stylesheet.
-        rules: { '@stylistic/quotes': 'off' },
-    },
 ];
