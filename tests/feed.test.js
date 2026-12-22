@@ -1,16 +1,10 @@
 const { expect } = require('chai');
 const { withGlobal } = require('@sinonjs/fake-timers');
 const { JSDOM } = require('jsdom');
-const { register, registerHooks } = require('node:module');
-const { pathToFileURL } = require('node:url');
+const { registerHooks } = require('node:module');
 const { settings, activities, scroller } = require('./fixtures');
 
-if (registerHooks) {
-    registerHooks(require('./css-loader.mjs'));
-} else {
-    // Node 22.13 and 22.14 only support asynchronous loader registration.
-    register('./css-loader.mjs', pathToFileURL(__filename));
-}
+registerHooks(require('./css-loader.mjs'));
 
 describe('Feed lifecycle', () => {
     it('releases cards, styles, listeners and timers before another configuration starts', async () => {
