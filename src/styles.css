@@ -1,0 +1,68 @@
+div.activity-entry[data-anilist-feed-filtered] {
+    display: none !important;
+}
+
+.anilist-feed-error,
+.anilist-feed-cancel,
+.anilist-feed-limit {
+    position: fixed;
+    bottom: 10px;
+    right: 10px;
+    z-index: 9999;
+    box-sizing: border-box;
+}
+
+.anilist-feed-error {
+    z-index: 10000;
+    background-color: rgba(255, 0, 0, 0.85);
+    color: #fff;
+    padding: 12px 20px;
+    border-radius: 4px;
+    font: 1.4rem Roboto, sans-serif;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+.anilist-feed-cancel {
+    display: block;
+    background-color: rgb(var(--color-background-blue-dark));
+    color: rgb(var(--color-text-bright));
+    font: 1.6rem Roboto, sans-serif;
+}
+
+.anilist-feed-cancel[hidden] {
+    display: none;
+}
+
+.anilist-feed-limit {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    max-width: calc(100vw - 20px);
+    padding: 10px 10px 10px 16px;
+    border-radius: 6px;
+    background: rgb(var(--color-background-blue-dark, 21, 31, 46));
+    color: white;
+    box-shadow: 0 3px 14px rgba(0, 0, 0, 0.2);
+    font: 500 15px/1.4 Roboto, sans-serif;
+}
+
+.anilist-feed-limit button {
+    border: 0;
+    border-radius: 4px;
+    padding: 8px 12px;
+    background: #3db4f2;
+    color: #0b1622;
+    font: inherit;
+    cursor: pointer;
+}
+
+.anilist-feed-limit button:hover {
+    background: #75ceff;
+}
+
+.anilist-feed-limit button:focus-visible {
+    outline: 2px solid white;
+    outline-offset: 2px;
+}

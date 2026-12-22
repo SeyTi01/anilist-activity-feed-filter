@@ -1,22 +1,30 @@
-import { cancelButtonStyle, configErrorStyle, feedStyles } from './styles.mjs';
+function addStyles(document, styles) {
+    const style = document.createElement('style');
 
-export function showConfigError(document, message) {
+    style.textContent = styles;
+    document.head.appendChild(style);
+
+    return style;
+}
+
+export function showConfigError(document, message, styles) {
+    const style = addStyles(document, styles);
     const error = document.createElement('div');
 
-    error.className = 'config-error-message';
+    error.className = 'config-error-message anilist-feed-error';
     error.textContent = message;
-    error.style.cssText = configErrorStyle;
     document.body.appendChild(error);
-    document.defaultView.setTimeout(() => error.remove(), 5000);
+    document.defaultView.setTimeout(() => {
+        error.remove();
+        style.remove();
+    }, 5000);
 }
 
 export class UIHandler {
-    constructor(document, onCancel) {
+    constructor(document, onCancel, styles) {
         this.document = document;
         this.onCancel = onCancel;
-        this.style = document.createElement('style');
-        this.style.textContent = feedStyles;
-        document.head.appendChild(this.style);
+        this.style = addStyles(document, styles);
     }
 
     showCancelButton() {
@@ -24,20 +32,19 @@ export class UIHandler {
             const button = this.document.createElement('button');
 
             button.type = 'button';
-            button.className = 'cancel-button';
+            button.className = 'cancel-button anilist-feed-cancel';
             button.textContent = 'Cancel';
-            button.style.cssText = cancelButtonStyle;
             button.addEventListener('click', this.onCancel);
             this.document.body.appendChild(button);
             this.cancelButton = button;
         }
 
-        this.cancelButton.style.display = 'block';
+        this.cancelButton.hidden = false;
     }
 
     hideCancelButton() {
         if (this.cancelButton) {
-            this.cancelButton.style.display = 'none';
+            this.cancelButton.hidden = true;
         }
     }
 

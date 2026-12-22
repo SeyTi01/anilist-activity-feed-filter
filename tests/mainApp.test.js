@@ -78,6 +78,10 @@ describe('Built userscript', () => {
         return document.querySelector('.anilist-feed-limit button');
     }
 
+    function cancelDisplay() {
+        return dom.window.getComputedStyle(document.querySelector('.cancel-button')).display;
+    }
+
     afterEach(() => {
         // Closing jsdom clears the document and would queue teardown mutations.
         observers.forEach(observer => observer.disconnect());
@@ -104,10 +108,12 @@ describe('Built userscript', () => {
         const error = document.querySelector('.config-error-message');
 
         expect(error.textContent).to.include('options.targetLoadCount');
+        expect(dom.window.getComputedStyle(error).position).to.equal('fixed');
         expect(observers).to.be.empty;
         expect(visibleCards()).to.have.length(1);
         clock.tick(5000);
         expect(error.isConnected).to.be.false;
+        expect(document.querySelector('style')).to.be.null;
         expect(clicks).to.have.length(0);
     });
 
@@ -238,7 +244,7 @@ describe('Built userscript', () => {
         expect(clicks).to.have.length(1);
         expect(scrolls).to.equal(0);
         clock.tick(15000);
-        expect(document.querySelector('.cancel-button').style.display).to.equal('none');
+        expect(cancelDisplay()).to.equal('none');
         await append(unliked);
         clock.tick(200);
         expect(clicks).to.have.length(1);
@@ -254,7 +260,7 @@ describe('Built userscript', () => {
 
         expect(visibleCards()).to.have.length(1);
         expect(clicks).to.have.length(1);
-        expect(document.querySelector('.cancel-button').style.display).to.equal('block');
+        expect(cancelDisplay()).to.equal('block');
     });
 
     it('uses the adjacent guest scroller and counts unique cards across clicks and scrolls', async () => {
@@ -271,7 +277,7 @@ describe('Built userscript', () => {
         await append(liked);
         clock.tick(200);
         expect(clicks).to.have.length(1);
-        expect(document.querySelector('.cancel-button').style.display).to.equal('none');
+        expect(cancelDisplay()).to.equal('none');
         expect(clock.countTimers()).to.equal(0);
     });
 
@@ -302,7 +308,7 @@ describe('Built userscript', () => {
         expect(clicks).to.have.length(1);
         load.click();
         expect(document.querySelectorAll('.cancel-button')).to.have.length(1);
-        expect(cancel.style.display).to.equal('block');
+        expect(cancelDisplay()).to.equal('block');
         await append(unliked);
         clock.tick(200);
         expect(clicks).to.have.length(3);
@@ -367,14 +373,14 @@ describe('Built userscript', () => {
         expect(scrolls).to.equal(10);
         expect(document.querySelector('.anilist-feed-limit').textContent).to.include('Search limit reached');
         expect(continueButton().textContent).to.equal('Continue loading');
-        expect(document.querySelector('.cancel-button').style.display).to.equal('none');
+        expect(cancelDisplay()).to.equal('none');
         expect(clock.countTimers()).to.equal(0);
 
         continueButton().click();
         expect(continueButton()).to.be.null;
         expect(scrolls).to.equal(11);
         expect(clicks).to.be.empty;
-        expect(document.querySelector('.cancel-button').style.display).to.equal('block');
+        expect(cancelDisplay()).to.equal('block');
         await append(activities.text + activities.uncommented);
         clock.tick(200);
         expect(visibleCards()).to.deep.equal([first, feed.lastElementChild.previousElementSibling]);
@@ -411,7 +417,7 @@ describe('Built userscript', () => {
         await loadTenPages(unliked);
         continueButton().click();
         clock.tick(15000);
-        expect(document.querySelector('.cancel-button').style.display).to.equal('none');
+        expect(cancelDisplay()).to.equal('none');
         await append(unliked);
         clock.tick(200);
         expect(continueButton()).to.be.null;
