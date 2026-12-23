@@ -1,3 +1,4 @@
+export const modes = { default: 'Default', custom: 'Custom', disabled: 'Disabled' };
 export const feedLabels = {
     home: 'Home',
     social: 'Anime & manga Social',
@@ -79,7 +80,7 @@ export function filtersIcon(document) {
     return svg;
 }
 
-export function createFilterControls(document, { onOpen, onPause }) {
+export function createFilterControls(document, { onOpen, onPause, banner }) {
     const { element, button } = elements(document);
     const state = element('span', 'aff-state');
     const open = button('Filters', onOpen, 'aff-open');
@@ -116,22 +117,34 @@ export function createFilterControls(document, { onOpen, onPause }) {
         const sibling = feed.previousElementSibling;
 
         if (sibling !== controls && sibling?.matches('.aff-controls')) {
+            if (sibling.previousElementSibling?.matches('.aff-banner')) {
+                sibling.previousElementSibling.remove();
+            }
+
             sibling.remove();
         }
 
         if (heading) {
             if (controls.parentElement !== heading) {
                 heading.querySelector(':scope > .aff-controls')?.remove();
+                heading.querySelector(':scope > .aff-banner')?.remove();
                 heading.append(controls);
             }
         } else if (sibling !== controls) {
             feed.before(controls);
+        }
+
+        if (banner?.hasChildNodes() && controls.nextElementSibling !== banner && heading) {
+            controls.after(banner);
+        } else if (banner?.hasChildNodes() && !heading && controls.previousElementSibling !== banner) {
+            controls.before(banner);
         }
     }
 
     function dispose() {
         open.onclick = null;
         pause.onclick = null;
+        banner?.remove();
         controls.remove();
     }
 

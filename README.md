@@ -16,8 +16,7 @@ Control the content displayed in your activity feeds.
 
 1. Install a userscript manager such as Violentmonkey or Tampermonkey.
 2. Open [AniList Activity-Feed Filter on Greasy Fork](https://greasyfork.org/en/scripts/475234-anilist-activity-feed-filter) and choose **Install this script**.
-3. Confirm the installation in the manager. Open the script editor and enable the filters you want. All removal rules start off.
-4. Save the script and reload AniList. Back up your edited `config` before updating the script.
+3. Confirm the installation in the manager. If you have 1.x, follow [1.x configuration](#1x-configuration) and back up your edits before any update. For a 2.0 build, [configure filters on AniList](#20-preview).
 
 ### Download a branch build
 
@@ -30,11 +29,26 @@ Extract `activityFeedFilter.user.js` and import it into your userscript manager.
 
 ### 2.0 preview
 
-Choose **Filters** beside an activity feed or **Activity filters…** in the userscript manager. The first run leaves the feed alone until you choose **Apply**. To find discussions, choose **Hide matching** and **No comments**. The preview counts all loaded activities, including any already hidden. **Pause** temporarily restores the feed and stops automatic loading. **Resume** uses the saved filters again.
+On a feed with no saved settings, choose **Configure**, **Import 1.x settings** or **Later**. The feed stays unchanged until you choose **Apply**. **Later** dismisses setup until you reload. Reopen **Filters** beside the feed heading or **Activity filters…** in the userscript manager, even if you disabled every feed.
 
-The manager stores confirmed preferences and a recovery copy for this script. After a later change, choose **Review previous settings** and check the draft before applying it. If storage is unavailable, check the script's manager permissions. Keep a separate copy of your 1.x edits while the import tools are in development.
+To find discussions, choose **Hide matching** and **No comments**. The preview counts all loaded activities, including hidden ones. **Pause** temporarily restores the feed and stops automatic loading. **Resume** uses the saved filters again.
 
 In **Preferences**, choose which feeds use the shared **Default** rules. Choose **Custom** on anime and manga Social to look for discussions there without changing Home. The first custom rules start as a copy of the defaults. Switching to **Default** or **Disabled** keeps that copy for later. **Disabled** shows all activities and stops automatic loading until you enable that feed again. The minimum visible count applies to every enabled feed, including custom feeds.
+
+### Bring your settings from 1.x
+
+1. **Before updating**, save the complete edited script from your manager as a local text file. Include the header so the importer can identify the version.
+2. **After updating**, open **Import 1.x settings** or **Filters → Import & export**. Choose your saved file or select **Paste text** and paste into the private field. The importer accepts scripts from 1.8 through 1.8.6, a `config` declaration or just its object. It reads literal values locally and discards the source. If private paste is unavailable, choose a file.
+3. If asked, choose whether **Images** also matched GIFs. Versions through 1.8.2 included GIFs. From 1.8.3 they were separate. Check the rules, feeds, keywords and minimum against the review. Linked conditions override their individual switches.
+4. Make corrections in **Filters** or **Preferences**. **Cancel** discards the draft. **Apply** saves it in your manager. An import that replaces saved settings offers **Undo**. Later in-place updates use your saved preferences automatically.
+
+**Missing your backup?** Check manager exports or another browser, profile or device that still has the edited script. Save that copy before it updates. A fresh download only has the author's defaults. It cannot reconstruct personal edits from an overwritten script. If no copy survives, rebuild your rules with **Configure**. For older scripts or custom logic, enter the rules manually.
+
+### Back up and restore 2.0 preferences
+
+Choose **Filters → Import & export → Download saved backup**. Keep the JSON file somewhere private. It contains the last applied settings, including keywords and inactive custom rules. To restore it, choose the file on the same tab, review the differences and select **Apply**. Use a newer script if the backup needs a newer settings format.
+
+For a recent change, **Review previous settings** loads the manager's last recovery copy into the editor. Check it before applying. If a save fails, check your manager's storage permissions and retry. Keep an independent backup before switching managers or removing the script.
 
 ## 1.x configuration
 
@@ -103,6 +117,7 @@ Run `npm run lint` to rebuild the userscript and check both the source and the g
 Edit the modules in `src/`. Rollup bundles `main.mjs` into one readable userscript. The build takes the version from `package.json`. The [interactive prototype](prototype/) shares the editor components and uses a sample feed.
 
 - `convertLegacy(config, version)` validates edited 1.x settings and converts them to the versioned format in `settings.mjs`. Its review data stays separate from the settings.
+- `readPreferences(source)` reads a local 1.x literal or a 2.0 JSON backup for review. Only confirmed preferences go to the manager.
 - `createStorage(manager)` validates manager data and verifies each confirmed save. An interrupted write keeps the last working pair of preferences available.
 - `createRuleFilter(rules)` prepares the rules once and returns a function that decides whether to hide a card. It leaves the DOM untouched.
 - Rollup embeds `src/styles.css` in the userscript at build time.

@@ -36,11 +36,12 @@ describe('In-feed filter editor', () => {
         const wrapper = document.createElement('section');
 
         document.body.prepend(wrapper);
-        wrapper.append(get('.aff-controls'), feed);
+        wrapper.append(get('.aff-banner'), get('.aff-controls'), feed);
         await flush();
         wrapper.replaceWith(wrapper.cloneNode(true));
         await flush();
         expect(all('.aff-controls')).to.have.length(1);
+        expect(all('.aff-banner')).to.have.length(1);
         get('.aff-open').click();
         expect(get('dialog')).to.exist;
     });

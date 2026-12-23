@@ -1,4 +1,4 @@
-import { schemaVersion, validateSettings } from './settings.mjs';
+import { copySettings, schemaVersion, validateSettings } from './settings.mjs';
 
 const CURRENT = 'activityFeedFilter.settings';
 const PREVIOUS = 'activityFeedFilter.previous';
@@ -15,7 +15,8 @@ function decode(raw) {
     }
 
     try {
-        const settings = typeof raw === 'string' ? JSON.parse(raw) : structuredClone(raw);
+        const encoded = typeof raw === 'string';
+        const settings = encoded ? JSON.parse(raw) : raw;
 
         if (Number.isInteger(settings?.schemaVersion) && settings.schemaVersion > schemaVersion) {
             return { status: 'future', settings: null, message: newer };
@@ -23,7 +24,7 @@ function decode(raw) {
 
         validateSettings(settings);
 
-        return { status: 'saved', settings };
+        return { status: 'saved', settings: encoded ? settings : copySettings(settings) };
     } catch {
         return { status: 'damaged', settings: null, message: damaged };
     }
@@ -129,8 +130,12 @@ export function createStorage({ getValue, setValue } = {}) {
         return JSON.parse(encoded);
     }
 
-    function restore() {
-        const { previous, message } = read();
+    function restore(expected) {
+        const { settings, previous, message } = read();
+
+        if (expected && canonical(settings) !== canonical(expected)) {
+            throw new Error('Settings changed since import. Reopen Filters to review the previous settings.');
+        }
 
         if (!previous) {
             throw new Error(message || 'No previous settings are available. Choose a backup file or configure filters.');

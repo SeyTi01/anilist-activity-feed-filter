@@ -64,7 +64,7 @@ function changedCards(feed, records) {
     return { entries, removed };
 }
 
-export function watchFeed(window, settings, { onOpen, onChange, onLeave } = {}) {
+export function watchFeed(window, settings, { onOpen, onChange, onLeave, banner } = {}) {
     const { document } = window;
     let shouldHide;
     let path;
@@ -110,6 +110,7 @@ export function watchFeed(window, settings, { onOpen, onChange, onLeave } = {}) 
         const rules = settings && effectiveRules(settings, currentFeed(path));
 
         controls?.update({ rules, paused });
+        controls?.mount(feed);
 
         if (rules && !paused) {
             shouldHide = createRuleFilter(rules);
@@ -143,12 +144,12 @@ export function watchFeed(window, settings, { onOpen, onChange, onLeave } = {}) 
             if (feed && onOpen) {
                 controls = createFilterControls(document, {
                     onOpen,
+                    banner,
                     onPause() {
                         paused = !paused;
                         configure();
                     },
                 });
-                controls.mount(feed);
             }
 
             configure();

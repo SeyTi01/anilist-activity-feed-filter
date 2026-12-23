@@ -40,6 +40,6 @@ export function validateConfig(config) {
     checkBooleans('runOn', runOn, Object.keys(routes));
 
     if (errors.length) {
-        throw new Error(`Anilist Activity Feed Filter: Script disabled due to configuration errors: ${errors.join(', ')}`);
+        throw new Error(`Check the 1.x configuration. ${errors.join(', ')}.`);
     }
 }

@@ -36,6 +36,7 @@ describe('Applying manager preferences', () => {
             const before = new Map(manager.values);
 
             start(status === 'unavailable' ? { ...manager.api, setValue: undefined } : manager.api);
+            expect(!!get('.aff-configure')).to.equal(status === 'empty');
             manager.open();
             manager.open();
             expect(dom.document.querySelectorAll('dialog')).to.have.length(1);

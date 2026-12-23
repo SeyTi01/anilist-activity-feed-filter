@@ -1,5 +1,6 @@
 .aff-dialog,
-.aff-controls {
+.aff-controls,
+.aff-banner {
     --aff-panel: rgb(var(--color-foreground, 250, 250, 250));
     --aff-tint: rgb(var(--color-background, 237, 241, 245));
     --aff-line: rgb(var(--color-gray-300, 221, 230, 238));
@@ -14,14 +15,15 @@
     text-align: left;
 }
 
-.site-theme-dark :is(.aff-dialog, .aff-controls) {
+.site-theme-dark :is(.aff-dialog, .aff-controls, .aff-banner) {
     --aff-link: #7cd0ff;
     --aff-error: #ff93a8;
     color-scheme: dark;
 }
 
-:is(.aff-dialog, .aff-controls) *,
-.aff-dialog {
+:is(.aff-dialog, .aff-controls, .aff-banner) *,
+.aff-dialog,
+.aff-banner {
     box-sizing: border-box;
 }
 
@@ -29,7 +31,7 @@
     display: none !important;
 }
 
-:is(.aff-dialog, .aff-controls) button,
+:is(.aff-dialog, .aff-controls, .aff-banner) button,
 .aff-dialog :is(input, select, textarea) {
     margin: 0;
     border-radius: 6px;
@@ -38,7 +40,7 @@
     line-height: 1.3;
 }
 
-:is(.aff-dialog, .aff-controls) button {
+:is(.aff-dialog, .aff-controls, .aff-banner) button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -50,12 +52,12 @@
     cursor: pointer;
 }
 
-:is(.aff-dialog, .aff-controls) button:hover {
+:is(.aff-dialog, .aff-controls, .aff-banner) button:hover {
     color: var(--aff-link);
     background-color: var(--aff-selected);
 }
 
-:is(.aff-dialog, .aff-controls) :focus-visible {
+:is(.aff-dialog, .aff-controls, .aff-banner) :focus-visible {
     outline: 2px solid var(--aff-link);
     outline-offset: 2px;
 }
@@ -94,6 +96,41 @@
 }
 
 .aff-active .aff-state {
+    background: var(--aff-selected);
+    color: var(--aff-link);
+}
+
+.aff-banner,
+.aff-dialog .aff-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.aff-banner {
+    flex: 1 0 100%;
+    grid-column: 1 / -1;
+    margin-block: 4px 10px;
+    border-radius: 8px;
+    padding: 10px 12px;
+    background: var(--aff-panel);
+    font-size: 13px;
+}
+
+.aff-banner strong {
+    margin-right: auto;
+}
+
+.aff-banner button,
+.aff-dialog :is(.aff-export, .aff-tools button) {
+    padding: 7px 10px;
+    background: var(--aff-tint);
+    color: var(--aff-link);
+}
+
+.aff-banner .aff-configure,
+.aff-dialog :is(.aff-file, .aff-include) {
     background: var(--aff-selected);
     color: var(--aff-link);
 }
@@ -217,6 +254,58 @@
     margin-top: 16px;
     border-top: 1px solid var(--aff-line);
     padding-top: 12px;
+}
+
+.aff-dialog details {
+    margin-block: 14px;
+}
+
+.aff-dialog summary {
+    margin-bottom: 6px;
+    cursor: pointer;
+    color: var(--aff-link);
+}
+
+.aff-dialog .aff-source:not(:empty),
+.aff-dialog .aff-source + .aff-error:not(:empty) {
+    margin-top: 12px;
+}
+
+.aff-dialog .aff-compare {
+    display: grid;
+    grid-template-columns: minmax(110px, 30%) 1fr;
+    margin: 0;
+    font-size: 13px;
+}
+
+.aff-compare dt,
+.aff-compare dd {
+    margin: 0;
+    padding-block: 8px;
+    border-top: 1px solid var(--aff-line);
+    white-space: pre-wrap;
+}
+
+.aff-compare dt {
+    padding-right: 12px;
+    font-weight: 500;
+}
+
+.aff-compare .aff-before {
+    display: block;
+    margin-top: 3px;
+    color: var(--aff-muted);
+}
+
+.aff-dialog .aff-warning {
+    padding: 10px;
+    border-inline-start: 3px solid var(--aff-blue);
+    background: var(--aff-selected);
+    color: var(--aff-ink);
+}
+
+.aff-dialog details p {
+    white-space: pre-wrap;
 }
 
 .aff-dialog .aff-row {
@@ -403,6 +492,19 @@
 
     .aff-dialog .aff-choices {
         grid-template-columns: repeat(2, 1fr);
+    }
+
+    .aff-banner strong {
+        flex-basis: 100%;
+    }
+
+    .aff-dialog .aff-compare {
+        display: block;
+    }
+
+    .aff-compare dd {
+        padding-top: 0;
+        border: 0;
     }
 
     .aff-dialog .aff-mode label {

@@ -11,7 +11,7 @@ const labels = {
 };
 const imported = { always: 'All activities', never: 'No activities' };
 
-function describe(group) {
+export function describe(group) {
     return group.map(name => labels[name] ?? imported[name]).join(' AND ');
 }
 

@@ -1,5 +1,5 @@
 import { conditionNames } from './conditions.mjs';
-import { checkFields, defaultSettings, feedNames, validateSettings } from './settings.mjs';
+import { checkFields, copySettings, defaultSettings, feedNames, validateSettings } from './settings.mjs';
 import { validateConfig } from './validate.mjs';
 
 function asGroup(value) {
@@ -126,5 +126,5 @@ export function convertLegacy(source, version) {
 
     validateSettings(settings);
 
-    return { settings, original: structuredClone(source), warnings };
+    return { settings, original: copySettings(source), warnings };
 }
