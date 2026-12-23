@@ -1,0 +1,266 @@
+import { elements } from './controls.mjs';
+
+const labels = {
+    uncommented: 'No comments',
+    unliked: 'No likes',
+    images: 'Images',
+    gifs: 'GIFs',
+    videos: 'Videos & YouTube',
+    text: 'Text only',
+    containsStrings: 'Keywords',
+};
+const imported = { always: 'All activities', never: 'No activities' };
+
+function describe(group) {
+    return group.map(name => labels[name] ?? imported[name]).join(' AND ');
+}
+
+export function ruleSummary(rules) {
+    if (!rules) {
+        return 'Disabled on this feed. All activities stay visible.';
+    }
+
+    if (!rules.groups.length) {
+        return 'No rules selected. Both modes show all activities.';
+    }
+
+    const mode = rules.mode === 'only' ? 'Only show' : 'Hide';
+    const alternatives = rules.groups.slice(0, 3).map(describe);
+
+    if (rules.groups.length > 3) {
+        alternatives.push(`${rules.groups.length - 3} more`);
+    }
+
+    return `${mode} activities matching ${new Intl.ListFormat('en', { type: 'disjunction' }).format(alternatives)}.`;
+}
+
+export function rulesForm(document, rules, refresh) {
+    const { element, button, select, check } = elements(document);
+    const form = element('div', 'aff-rules');
+    const choices = element('div', 'aff-choices');
+    const combinations = element('div', 'aff-groups');
+    const keywords = element('div', 'aff-groups');
+    const addGroup = button('+ Add AND group', () => {
+        rules.groups.push(['', '']);
+        drawGroups();
+        combinations.lastElementChild.querySelector('select').focus();
+    }, 'aff-link');
+    const addPhrase = button('+ Add phrase', addKeyword, 'aff-link');
+    const caseSensitive = check('Match case', rules.caseSensitive, (checked) => {
+        rules.caseSensitive = checked;
+        refresh();
+    });
+    let keywordChoice;
+
+    function addKeyword() {
+        if (!rules.keywords.length && !rules.groups.some(group => group.includes('containsStrings'))) {
+            rules.groups.push(['containsStrings']);
+            keywordChoice.checked = true;
+        }
+
+        rules.keywords.push(['']);
+        drawPhrases();
+        keywords.lastElementChild.querySelector('input').focus();
+    }
+
+    function section(title, action, content) {
+        const heading = element('div', 'aff-row', element('h3', '', title), action);
+
+        return element('section', '', heading, content);
+    }
+
+    function chooseMode(mode, label) {
+        const input = element('input', '');
+
+        input.type = 'radio';
+        input.name = 'aff-mode';
+        input.value = mode;
+        input.checked = rules.mode === mode;
+
+        input.onchange = () => {
+            rules.mode = mode;
+            refresh();
+        };
+
+        return element('label', '', input, label);
+    }
+
+    function standalone(name, checked) {
+        if (checked) {
+            rules.groups.push([name]);
+
+            if (name === 'containsStrings' && !rules.keywords.length) {
+                addKeyword();
+
+                return;
+            }
+        } else {
+            rules.groups = rules.groups.filter(group => group.length !== 1 || group[0] !== name);
+        }
+
+        refresh();
+    }
+
+    function updateOptions(row, group) {
+        for (const field of row.querySelectorAll('select')) {
+            for (const option of field.options) {
+                option.disabled = option.value !== field.value && group.includes(option.value);
+            }
+        }
+    }
+
+    function drawGroups() {
+        combinations.replaceChildren();
+
+        for (const group of rules.groups) {
+            const exceptional = group.some(name => Object.hasOwn(imported, name));
+
+            if (!exceptional && group.length === 1) {
+                continue;
+            }
+
+            const number = combinations.childElementCount + 1;
+            const row = element('div', 'aff-group');
+            const remove = button('×', () => {
+                rules.groups.splice(rules.groups.indexOf(group), 1);
+                drawGroups();
+                addGroup.focus();
+            }, 'aff-remove', `Remove group ${number}`);
+
+            if (exceptional) {
+                row.append(`Imported rule · ${describe(group)}`);
+            } else {
+                for (const [index, condition] of group.entries()) {
+                    const field = select(`Group ${number}, condition ${index + 1}`, condition, { '': 'Choose…', ...labels }, (name) => {
+                        group[index] = name;
+                        updateOptions(row, group);
+                        refresh();
+                    });
+                    const term = element('span', 'aff-term', field);
+
+                    if (index) {
+                        term.prepend(element('span', 'aff-join', 'AND'));
+                    }
+
+                    if (group.length > 2) {
+                        term.append(button('×', () => {
+                            group.splice(index, 1);
+                            drawGroups();
+                            combinations.children[number - 1].querySelector('select').focus();
+                        }, 'aff-remove', `Remove condition ${index + 1} in group ${number}`));
+                    }
+
+                    row.append(term);
+                }
+
+                if (group.length < Object.keys(labels).length) {
+                    row.append(button('+ AND', () => {
+                        group.push('');
+                        drawGroups();
+                        combinations.children[number - 1].querySelectorAll('select')[group.length - 1].focus();
+                    }, 'aff-link', `Add condition to group ${number}`));
+                }
+            }
+
+            updateOptions(row, group);
+            row.append(remove);
+            combinations.append(row);
+        }
+
+        addGroup.textContent = combinations.childElementCount ? '+ Add OR group' : '+ Add AND group';
+
+        if (form.isConnected) {
+            refresh();
+        }
+    }
+
+    function drawPhrases() {
+        keywords.replaceChildren();
+
+        for (const [index, group] of rules.keywords.entries()) {
+            const row = element('div', 'aff-group');
+            const number = index + 1;
+
+            for (const [term, phrase] of group.entries()) {
+                const input = element('input', '');
+
+                input.type = 'text';
+                input.value = phrase;
+                input.placeholder = term ? 'Required term' : 'Word or phrase';
+                input.setAttribute('aria-label', `Keyword ${number}, term ${term + 1}`);
+
+                input.oninput = () => {
+                    group[term] = input.value;
+                    refresh();
+                };
+
+                const field = element('span', 'aff-term', input);
+
+                if (term) {
+                    field.prepend(element('span', 'aff-join', 'AND'));
+                }
+
+                if (group.length > 1) {
+                    field.append(button('×', () => {
+                        group.splice(term, 1);
+                        drawPhrases();
+                        keywords.children[index].querySelector('input').focus();
+                    }, 'aff-remove', `Remove term ${term + 1} in keyword ${number}`));
+                }
+
+                row.append(field);
+            }
+
+            const addTerm = button('+ AND', () => {
+                group.push('');
+                drawPhrases();
+                keywords.children[index].querySelectorAll('input')[group.length - 1].focus();
+            }, 'aff-link', `Add required term to keyword ${number}`);
+            const remove = button('×', () => {
+                rules.keywords.splice(index, 1);
+
+                if (!rules.keywords.length) {
+                    standalone('containsStrings', false);
+                    keywordChoice.checked = false;
+                }
+
+                drawPhrases();
+                addPhrase.focus();
+            }, 'aff-remove', `Remove keyword ${number}`);
+
+            row.append(addTerm, remove);
+            keywords.append(row);
+        }
+
+        caseSensitive.hidden = !rules.keywords.length;
+        addPhrase.textContent = rules.keywords.length ? '+ Add OR phrase' : '+ Add phrase';
+
+        if (form.isConnected) {
+            refresh();
+        }
+    }
+
+    for (const [name, label] of Object.entries(labels)) {
+        const enabled = rules.groups.some(group => group.length === 1 && group[0] === name);
+        const choice = check(label, enabled, checked => standalone(name, checked));
+
+        if (name === 'containsStrings') {
+            keywordChoice = choice.querySelector('input');
+        }
+
+        choices.append(choice);
+    }
+
+    const mode = element('div', 'aff-mode', chooseMode('hide', 'Hide matching'), chooseMode('only', 'Only show matching'));
+
+    form.append(
+        mode,
+        section('Standalone rules', element('span', 'aff-hint', 'Match any'), choices),
+        section('Combinations', addGroup, combinations),
+        section('Keywords', addPhrase, element('div', '', keywords, caseSensitive)),
+    );
+    drawGroups();
+    drawPhrases();
+
+    return form;
+}
