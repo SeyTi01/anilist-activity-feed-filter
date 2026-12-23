@@ -9,6 +9,7 @@ const labels = {
     text: 'Text only',
     containsStrings: 'Keywords',
 };
+
 const imported = { always: 'All activities', never: 'No activities' };
 
 export function describe(group) {
@@ -45,11 +46,13 @@ export function rulesForm(document, rules, refresh) {
         drawGroups();
         combinations.lastElementChild.querySelector('select').focus();
     }, 'aff-link');
+
     const addPhrase = button('+ Add phrase', addKeyword, 'aff-link');
     const caseSensitive = check('Match case', rules.caseSensitive, (checked) => {
         rules.caseSensitive = checked;
         refresh();
     });
+
     let keywordChoice;
 
     function addKeyword() {
@@ -136,6 +139,7 @@ export function rulesForm(document, rules, refresh) {
                         updateOptions(row, group);
                         refresh();
                     });
+
                     const term = element('span', 'aff-term', field);
 
                     if (index) {
@@ -216,6 +220,7 @@ export function rulesForm(document, rules, refresh) {
                 drawPhrases();
                 keywords.children[index].querySelectorAll('input')[group.length - 1].focus();
             }, 'aff-link', `Add required term to keyword ${number}`);
+
             const remove = button('×', () => {
                 rules.keywords.splice(index, 1);
 
@@ -259,6 +264,7 @@ export function rulesForm(document, rules, refresh) {
         section('Combinations', addGroup, combinations),
         section('Keywords', addPhrase, element('div', '', keywords, caseSensitive)),
     );
+
     drawGroups();
     drawPhrases();
 

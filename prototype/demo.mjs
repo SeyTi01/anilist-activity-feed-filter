@@ -19,6 +19,7 @@ const controls = createFilterControls(document, {
         update();
     },
 });
+
 let applied = defaultSettings();
 let paused = false;
 
@@ -60,6 +61,7 @@ function update() {
     document.querySelector('#demo-count').textContent = cards.length
         ? `${cards.filter(card => !hide(card)).length} of ${cards.length} would be visible`
         : 'No activities loaded';
+
     document.querySelector('#demo-summary').textContent = paused ? 'Paused until you resume or switch feeds.' : ruleSummary(rules);
 }
 

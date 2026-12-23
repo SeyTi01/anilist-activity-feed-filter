@@ -8,6 +8,7 @@ function findLoadTrigger(feed) {
     const adjacent = feed.nextElementSibling;
     const scroller = feed.querySelector(':scope > .scroller')
         || (adjacent?.matches('.scroller') ? adjacent : null);
+
     const button = scroller?.querySelector(LOAD_MORE) || feed.querySelector(':scope > .load-more');
 
     return button || scroller;

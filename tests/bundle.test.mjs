@@ -19,6 +19,7 @@ describe('Bundled userscript', () => {
             'GM_registerMenuCommand',
             'GM_unregisterMenuCommand',
         ]);
+
         expect(script).not.to.match(/require\(|module\.exports|^\s*(import|export)\s/m);
     });
 

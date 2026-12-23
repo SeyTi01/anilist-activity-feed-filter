@@ -33,6 +33,7 @@ describe('Importing and backing up preferences', () => {
             remove: { images: true, containsStrings: [['Björk', '青い空 🌻'], 'a\n"quote"'] },
             options: { reverseConditions: true, caseSensitive: true, targetLoadCount: 6 },
         });
+
         const source = '// @version 1.8.5\n// private comment\nconst config = ' + JSON.stringify(input) + ';';
         const { settings: model } = readPreferences(source);
 

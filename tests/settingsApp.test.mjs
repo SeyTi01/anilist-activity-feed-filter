@@ -67,6 +67,7 @@ describe('Applying manager preferences', () => {
                 return manager.api.getValue(key);
             },
         });
+
         available = true;
         manager.open();
         expect(get('.aff-choices input').checked).to.be.true;
@@ -90,6 +91,7 @@ describe('Applying manager preferences', () => {
                 }
             },
         });
+
         expect(dom.visibleCards()).to.be.empty;
         manager.open();
         get('.aff-choices input').click();

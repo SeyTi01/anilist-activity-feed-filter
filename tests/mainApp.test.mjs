@@ -56,6 +56,7 @@ describe('initializeApp', () => {
                 linkedConditions: [['unliked', 'containsStrings'], ['images']],
             },
         });
+
         const manga = listActivity('Example manga', { manga: true, likes: 0 });
 
         await append(manga + liked + unliked + activities.images);
@@ -300,6 +301,7 @@ describe('initializeApp', () => {
             cards: activities.text + '<div class="scroller"></div>',
             after: '<aside>' + scroller + '</aside>',
         });
+
         const first = feed.firstElementChild;
 
         await loadTenPages(activities.uncommented);
@@ -372,6 +374,7 @@ describe('initializeApp', () => {
                 document.querySelector('.scroller').remove();
             }
         });
+
         await loadTenPages(unliked);
         expect(clicks).to.have.length(10);
         expect(continueButton()).to.be.null;
