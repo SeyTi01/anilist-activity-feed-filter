@@ -23,6 +23,7 @@ export function createFeedDom({ route = '/home', cards = '', after = scroller, r
         url: 'https://anilist.co' + route,
         runScripts,
     });
+
     const { document } = window;
 
     const feed = document.querySelector('.activity-feed');
@@ -37,6 +38,7 @@ export function createFeedDom({ route = '/home', cards = '', after = scroller, r
             clicks.push(event.target);
         }
     });
+
     window.addEventListener('error', event => errors.push(event.message));
 
     function visibleCards() {

@@ -99,6 +99,7 @@ function validateRules(rules, path) {
             throw new Error(`${label} needs a non-empty keyword or phrase.`);
         }
     });
+
     checkGroups(rules.groups, `${path}.groups`, (condition, label) => {
         if (![...conditionNames, 'always', 'never'].includes(condition)) {
             throw new Error(`${label} contains an unknown condition. Choose a listed filter.`);

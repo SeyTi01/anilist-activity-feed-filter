@@ -13,6 +13,7 @@ export function createManager(initial) {
         },
         unregisterMenuCommand: label => commands.delete(label),
     };
+
     const storage = createStorage(api);
 
     if (initial) {

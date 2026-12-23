@@ -94,6 +94,7 @@ function showReview({ container, getDraft, showPage, discardImport }, source, sa
             button('Start over', discardImport, 'aff-link'),
         ),
     );
+
     container.replaceChildren(section);
     container.scrollTop = 0;
     title.focus();
@@ -173,6 +174,7 @@ export function renderTransfer(options, saved) {
             element('p', '', 'No version was found. Versions 1.8 through 1.8.2 included GIFs. From 1.8.3, GIFs were separate.'),
             element('div', 'aff-tools', include, button('Keep separate', () => stage(result.separate))),
         );
+
         include.focus();
     }
 
@@ -255,6 +257,7 @@ export function renderTransfer(options, saved) {
         element('summary', '', 'No backup of your edited script?'),
         element('p', '', 'Check your manager backups or another browser, profile or device that still has the edited script. Save it before it updates. A fresh download contains only defaults and cannot recover your edits. If no copy survives, choose Filters to rebuild your rules.'),
     );
+
     const copy = element('section', '', element('h3', '', 'Export preferences'));
 
     if (saved) {

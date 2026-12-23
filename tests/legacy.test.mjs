@@ -15,6 +15,7 @@ describe('1.x settings conversion', () => {
                 },
                 runOn: { home: false, social: false, profile: true, guestHome: true },
             });
+
             const before = structuredClone(source);
             const { settings: model, original, warnings } = convertLegacy(source, version);
 
@@ -24,6 +25,7 @@ describe('1.x settings conversion', () => {
                 keywords: [['日本語'], ['My phrase', '∞']],
                 caseSensitive: true,
             });
+
             expect(model.targetLoadCount).to.equal(7);
             expect(model.feeds.home.mode).to.equal('disabled');
             expect(model.feeds.social.mode).to.equal('disabled');

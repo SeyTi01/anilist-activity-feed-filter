@@ -180,6 +180,7 @@ export function watchFeed(window, settings, { onOpen, onChange, onLeave, banner 
         attributeFilter: ['src'],
         subtree: true,
     });
+
     const listeners = new window.AbortController();
     const { signal } = listeners;
 

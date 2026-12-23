@@ -114,6 +114,7 @@ export function createFilterControls(document, { onOpen, onPause, banner }) {
     function mount(feed) {
         const heading = feed.querySelector(':scope > .section-header')
             || feed.parentElement.querySelector(':scope > .section-header');
+
         const sibling = feed.previousElementSibling;
 
         if (sibling !== controls && sibling?.matches('.aff-controls')) {
