@@ -29,6 +29,16 @@ export function effectiveRules(settings, feedName) {
     return mode === 'custom' ? custom : settings.shared;
 }
 
+export function setFeedMode(settings, feedName, mode) {
+    const feed = settings.feeds[feedName];
+
+    if (mode === 'custom' && !feed.custom) {
+        feed.custom = structuredClone(settings.shared);
+    }
+
+    feed.mode = mode;
+}
+
 export function checkFields(value, path, names) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
         throw new Error(`${path} must be an object.`);

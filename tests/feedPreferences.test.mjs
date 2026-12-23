@@ -1,0 +1,175 @@
+import { expect } from 'chai';
+import { defaultSettings } from '../src/settings.mjs';
+import { activities, createEditorDom, createFeedDom, createManager } from './fixtures/index.mjs';
+import { initializeApp } from '../src/app.mjs';
+
+const social = '/anime/1/Cowboy-Bebop/social';
+const cards = activities.gif + activities.uncommented + activities.text;
+const mode = '.aff-scope select';
+
+describe('Choosing filters for each feed', () => {
+    let dom;
+
+    afterEach(() => dom.dispose());
+
+    function navigate(path) {
+        dom.window.history.pushState({}, '', path);
+        dom.window.dispatchEvent(new dom.window.PopStateEvent('popstate'));
+    }
+
+    it('copies shared defaults once and keeps custom rules through Default, Disabled, reload and navigation', async () => {
+        const initial = defaultSettings();
+
+        initial.shared.groups = [['gifs']];
+        const manager = createManager(initial);
+
+        dom = createEditorDom({ cards, route: social, manager });
+        const { open, get, check, change, apply, visibleCards, feed } = dom;
+        const [gif, uncommented, text] = feed.children;
+
+        open();
+        expect(get('.aff-hint').textContent).to.include('Social');
+        expect(get('.aff-scope').textContent).to.include('Shared by Home and Anime & manga Social');
+        change(mode, 'custom');
+        expect(get('.aff-scope').textContent).to.include('Only changes Anime & manga Social');
+        expect(get('.aff-count').textContent).to.include('2 of 3');
+        check('GIFs');
+        check('No comments');
+        expect(visibleCards()).to.deep.equal([uncommented, text]);
+        await apply();
+        expect(visibleCards()).to.deep.equal([gif, text]);
+        navigate('/home');
+        expect(visibleCards()).to.deep.equal([uncommented, text]);
+        open();
+        expect(get('.aff-scope').textContent).to.include('Shared by Home.');
+        check('Text only');
+        await apply();
+        expect(visibleCards()).to.deep.equal([uncommented]);
+        navigate('/manga/30002/Berserk/social/');
+        expect(visibleCards()).to.deep.equal([gif, text]);
+        open();
+        change(mode, 'default');
+        expect(get('.aff-count').textContent).to.include('1 of 3');
+        await apply();
+        expect(visibleCards()).to.deep.equal([uncommented]);
+        open();
+        change(mode, 'disabled');
+        await apply();
+        expect(visibleCards()).to.have.length(3);
+        dom.dispose();
+        dom = createEditorDom({ cards, route: social, manager });
+        expect(dom.get('.aff-state').textContent).to.equal('Off');
+        dom.open();
+        dom.change(mode, 'custom');
+        expect(dom.get('.aff-summary').textContent).to.include('No comments');
+        await dom.apply();
+        expect(dom.visibleCards()).to.deep.equal([dom.feed.children[0], dom.feed.children[2]]);
+    });
+
+    it('keeps both ways to reopen the editor after disabling every feed and cancels pending loading', async () => {
+        const initial = defaultSettings();
+
+        initial.shared.groups = [['uncommented']];
+        dom = createEditorDom({ initial, cards: activities.uncommented });
+        const { open, get, all, manager, change, apply, clock, visibleCards, feed, flush } = dom;
+
+        clock.tick(200);
+        expect(get('.anilist-feed-cancel').hidden).to.be.false;
+        open();
+        get('#aff-tab-preferences').click();
+        expect(all('.aff-feed-mode')).to.have.length(4);
+        change('[aria-label="Home"]', 'disabled');
+        change('[aria-label="Anime & manga Social"]', 'disabled');
+        expect(get('.aff-count').textContent).to.include('1 of 1');
+        expect(visibleCards()).to.be.empty;
+        await apply();
+        expect(visibleCards()).to.have.length(1);
+        expect(clock.countTimers()).to.equal(0);
+        expect(get('.anilist-feed-cancel, .anilist-feed-limit')).to.be.null;
+        feed.insertAdjacentHTML('beforeend', activities.uncommented);
+        await flush();
+        clock.tick(200);
+        expect(dom.clicks).to.have.length(1);
+        expect(visibleCards()).to.have.length(2);
+
+        for (const path of ['/home', '/social', '/user/example/', social]) {
+            navigate(path);
+            expect(all('.aff-controls')).to.have.length(1);
+            expect(get('.aff-state').textContent).to.equal('Off');
+            open();
+            expect(get(mode).value).to.equal('disabled');
+            get('.aff-cancel').click();
+            manager.open();
+            expect(get(mode).value).to.equal('disabled');
+            get('.aff-cancel').click();
+        }
+
+        open();
+        change(mode, 'default');
+        await apply();
+        expect(visibleCards()).to.be.empty;
+        expect(get('.aff-state').textContent).to.equal('1');
+    });
+
+    it('validates the shared target and uses only new visible results on manual batches', async () => {
+        dom = createEditorDom({ cards: activities.text + activities.gif, route: social });
+        const { get, open, check, apply, change, clock, clicks, feed, flush, manager } = dom;
+        const target = 'input[type="number"]';
+
+        open();
+        check('No comments');
+        get('#aff-tab-preferences').click();
+        expect(get(target).value).to.equal('2');
+        expect(get('.aff-body').textContent).to.include('all enabled feeds');
+
+        for (const invalid of ['', '0', '-1', '1.5']) {
+            change(target, invalid);
+            expect(get('.aff-actions .aff-primary').disabled).to.be.true;
+            expect(get('.aff-error').textContent).to.include('whole numbers');
+        }
+
+        expect(manager.values.size).to.equal(0);
+        change(target, '3');
+        await apply();
+        expect(manager.storage.read().settings.targetLoadCount).to.equal(3);
+        clock.tick(200);
+        expect(clicks).to.have.length(1);
+        feed.insertAdjacentHTML('beforeend', activities.text + activities.uncommented);
+        await flush();
+        clock.tick(200);
+        expect(clock.countTimers()).to.equal(0);
+        get('.load-more').click();
+        feed.insertAdjacentHTML('beforeend', activities.text + activities.text);
+        await flush();
+        clock.tick(200);
+        expect(clicks).to.have.length(3);
+        feed.insertAdjacentHTML('beforeend', activities.text);
+        await flush();
+        clock.tick(200);
+        expect(clock.countTimers()).to.equal(0);
+        expect(clicks).to.have.length(3);
+    });
+
+    it('handles a navigation event with no DOM changes and removes the listener on disposal', () => {
+        const initial = defaultSettings();
+
+        initial.shared.groups = [['gifs']];
+        dom = createFeedDom({ cards });
+        const { window, document, visibleCards } = dom;
+
+        window.navigation = new window.EventTarget();
+        const stop = initializeApp(window, createManager(initial).api);
+
+        expect(visibleCards()).to.have.length(2);
+        document.querySelector('.aff-open').click();
+        window.history.pushState({}, '', '/social');
+        window.navigation.dispatchEvent(new window.Event('currententrychange'));
+        expect(document.querySelector('dialog')).to.be.null;
+        expect(visibleCards()).to.have.length(3);
+        stop();
+        window.history.pushState({}, '', '/home');
+        window.navigation.dispatchEvent(new window.Event('currententrychange'));
+        expect(document.querySelector('.aff-open')).to.be.null;
+        expect(visibleCards()).to.have.length(3);
+    });
+});
