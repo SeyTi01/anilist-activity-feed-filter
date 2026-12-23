@@ -183,7 +183,10 @@ export function watchFeed(window, settings, { onOpen, onChange, onLeave } = {}) 
     const { signal } = listeners;
 
     document.addEventListener('click', event => loader?.handleClick(event.target), { capture: true, signal });
-    window.addEventListener('popstate', () => update([]), { signal });
+    const navigate = () => update([]);
+
+    window.addEventListener('popstate', navigate, { signal });
+    window.navigation?.addEventListener('currententrychange', navigate, { signal });
     window.addEventListener('pagehide', stopLoading, { signal });
     update([]);
 

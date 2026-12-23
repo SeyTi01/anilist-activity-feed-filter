@@ -1,16 +1,16 @@
 import { createRuleFilter } from '../filter.mjs';
-import { defaultSettings, effectiveRules, validateSettings } from '../settings.mjs';
+import { defaultSettings, effectiveRules, setFeedMode, validateSettings } from '../settings.mjs';
 import { elements, feedLabels, filtersIcon } from './controls.mjs';
 import { ruleSummary, rulesForm } from './rules.mjs';
 
 const modes = { default: 'Default', custom: 'Custom', disabled: 'Disabled' };
 
-function scopeText(settings, feedName, shared) {
-    if (!shared && settings.feeds[feedName].mode === 'disabled') {
+function scopeText(settings, feedName) {
+    if (settings.feeds[feedName]?.mode === 'disabled') {
         return 'Choose Default or Custom to filter this feed again.';
     }
 
-    if (!shared && settings.feeds[feedName].mode === 'custom') {
+    if (settings.feeds[feedName]?.mode === 'custom') {
         return `Only changes ${feedLabels[feedName]}.`;
     }
 
@@ -55,7 +55,6 @@ export function openEditor({
     onApply,
     onClose,
     renderTransfer,
-    feedPreferences = true,
     initialPage = 'filters',
     notice = '',
     previous,
@@ -73,8 +72,7 @@ export function openEditor({
     const reset = button('Reset filters', resetDraft, 'aff-link');
     const cancel = button('Cancel', close, 'aff-cancel');
     const apply = button('Apply', save, 'aff-primary');
-    const pages = { filters: 'Filters' };
-    const shared = !feedName || !feedPreferences;
+    const pages = { filters: 'Filters', preferences: 'Preferences' };
     let draft = structuredClone(settings);
     let currentPage;
     let disposeTransfer;
@@ -82,7 +80,7 @@ export function openEditor({
     let closed = false;
 
     function currentRules() {
-        return shared ? draft.shared : effectiveRules(draft, feedName);
+        return feedName ? effectiveRules(draft, feedName) : draft.shared;
     }
 
     function previewCards() {
@@ -90,7 +88,7 @@ export function openEditor({
             return;
         }
 
-        const rules = feedName ? effectiveRules(draft, feedName) : draft.shared;
+        const rules = currentRules();
         const cards = Array.from(getCards());
         const hide = createRuleFilter(rules);
         const visible = cards.filter(card => !hide(card)).length;
@@ -175,11 +173,7 @@ export function openEditor({
     function feedSelect(key) {
         const feed = draft.feeds[key];
         const control = select(feedLabels[key], feed.mode, modes, (value) => {
-            feed.mode = value;
-
-            if (value === 'custom' && !feed.custom) {
-                feed.custom = structuredClone(draft.shared);
-            }
+            setFeedMode(draft, key, value);
 
             if (currentPage === 'filters') {
                 showPage(currentPage);
@@ -197,11 +191,11 @@ export function openEditor({
     function showFilters() {
         const scope = element('div', 'aff-scope');
 
-        if (!shared) {
+        if (feedName) {
             scope.append(feedSelect(feedName));
         }
 
-        scope.append(element('span', '', scopeText(draft, feedName, shared)));
+        scope.append(element('span', '', scopeText(draft, feedName)));
         body.append(scope);
 
         if (currentRules()) {
@@ -278,10 +272,6 @@ export function openEditor({
         refresh();
     }
 
-    if (feedPreferences) {
-        pages.preferences = 'Preferences';
-    }
-
     if (renderTransfer) {
         pages.transfer = 'Import & export';
     }
@@ -303,8 +293,6 @@ export function openEditor({
         tab.setAttribute('aria-controls', body.id);
         tabs.append(tab);
     }
-
-    tabs.hidden = tabs.childElementCount === 1;
 
     tabs.onkeydown = (event) => {
         const names = Object.keys(pages);
@@ -366,9 +354,7 @@ export function openEditor({
         dialog.open = true;
     }
 
-    if (!tabs.hidden) {
-        tabs.querySelector('[aria-selected="true"]').focus();
-    }
+    tabs.querySelector('[aria-selected="true"]').focus();
 
     return { refresh: previewCards, close, dialog };
 }

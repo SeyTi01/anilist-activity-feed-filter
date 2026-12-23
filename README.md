@@ -34,6 +34,8 @@ Choose **Filters** beside an activity feed or **Activity filters…** in the use
 
 The manager stores confirmed preferences and a recovery copy for this script. After a later change, choose **Review previous settings** and check the draft before applying it. If storage is unavailable, check the script's manager permissions. Keep a separate copy of your 1.x edits while the import tools are in development.
 
+In **Preferences**, choose which feeds use the shared **Default** rules. Choose **Custom** on anime and manga Social to look for discussions there without changing Home. The first custom rules start as a copy of the defaults. Switching to **Default** or **Disabled** keeps that copy for later. **Disabled** shows all activities and stops automatic loading until you enable that feed again. The minimum visible count applies to every enabled feed, including custom feeds.
+
 ## 1.x configuration
 
 Customize the script's behavior by editing the `config` object at the top of the script file. Below are the configuration options with their valid values:

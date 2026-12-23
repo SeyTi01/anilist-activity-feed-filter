@@ -39,7 +39,6 @@ export function initializeApp(window, manager = {}) {
         editor = openEditor({
             document,
             feedName,
-            feedPreferences: false,
             settings: saved ?? active ?? defaultSettings(),
             previous,
             notice: message,
