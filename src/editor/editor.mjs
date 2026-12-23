@@ -1,5 +1,5 @@
-import { createRuleFilter } from '../src/filter.mjs';
-import { defaultSettings, effectiveRules, validateSettings } from '../src/settings.mjs';
+import { createRuleFilter } from '../filter.mjs';
+import { defaultSettings, effectiveRules, validateSettings } from '../settings.mjs';
 import { elements, feedLabels, filtersIcon } from './controls.mjs';
 import { ruleSummary, rulesForm } from './rules.mjs';
 
@@ -58,6 +58,7 @@ export function openEditor({
     feedPreferences = true,
     initialPage = 'filters',
     notice = '',
+    previous,
 }) {
     const { element, button, select } = elements(document);
     const previousFocus = document.activeElement;
@@ -340,8 +341,19 @@ export function openEditor({
 
     dialog.append(header, tabs);
 
-    if (notice) {
-        dialog.append(element('div', 'aff-notice', notice));
+    if (notice || previous) {
+        const banner = element('div', 'aff-notice', notice);
+
+        if (previous) {
+            banner.append(button('Review previous settings', () => {
+                draft = structuredClone(previous);
+                banner.textContent = 'Previous settings loaded for review. Apply to restore or Cancel to keep your current settings.';
+                showPage('filters');
+                body.querySelector('input, select')?.focus();
+            }, 'aff-link aff-restore'));
+        }
+
+        dialog.append(banner);
     }
 
     dialog.append(body, footer);

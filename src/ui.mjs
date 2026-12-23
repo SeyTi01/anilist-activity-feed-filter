@@ -1,32 +1,19 @@
 import styles from './styles.css';
 
-function addStyles(document) {
+export function addStyles(document, css) {
     const style = document.createElement('style');
 
-    style.textContent = styles;
+    style.textContent = css;
     document.head.appendChild(style);
 
     return style;
-}
-
-export function showConfigError(document, message) {
-    const style = addStyles(document);
-    const error = document.createElement('div');
-
-    error.className = 'config-error-message anilist-feed-error';
-    error.textContent = message;
-    document.body.appendChild(error);
-    document.defaultView.setTimeout(() => {
-        error.remove();
-        style.remove();
-    }, 5000);
 }
 
 export class UIHandler {
     constructor(document, onCancel) {
         this.document = document;
         this.onCancel = onCancel;
-        this.style = addStyles(document);
+        this.style = addStyles(document, styles);
     }
 
     showCancelButton() {

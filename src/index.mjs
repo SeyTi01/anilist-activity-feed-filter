@@ -8,5 +8,6 @@ export * from './loader.mjs';
 export * from './routes.mjs';
 export * from './selectors.mjs';
 export * from './settings.mjs';
+export * from './storage.mjs';
 export * from './ui.mjs';
 export * from './validate.mjs';

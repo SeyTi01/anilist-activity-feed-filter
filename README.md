@@ -28,7 +28,11 @@ Each push to `main` or `dev`, including a merge, uploads the bundled userscript 
 
 Extract `activityFeedFilter.user.js` and import it into your userscript manager. Back up your edited `config` before switching builds.
 
-## Configuration
+### 2.0 preview
+
+Open the userscript manager on AniList and choose **Activity filters…**. The first run leaves the feed alone until you choose **Apply**. The manager stores confirmed preferences and a recovery copy for this script. After a later change, choose **Review previous settings** and check the draft before applying it. If storage is unavailable, check the script's manager permissions. Keep a separate copy of your 1.x edits while the import tools are in development.
+
+## 1.x configuration
 
 Customize the script's behavior by editing the `config` object at the top of the script file. Below are the configuration options with their valid values:
 
@@ -92,14 +96,15 @@ Run `npm run lint` to rebuild the userscript and check both the source and the g
 - Keep imports together and declare one variable per statement. Leave a blank line after imports and after each group of declarations.
 - Leave a blank line before multiline blocks, standalone `return` and `throw` statements, and between a closing block and the next statement.
 
-Edit the modules in `src/`. Rollup bundles `main.mjs` into one readable userscript. The build takes the version from `package.json` and keeps the editable defaults from `config.mjs` at the top.
+Edit the modules in `src/`. Rollup bundles `main.mjs` into one readable userscript. The build takes the version from `package.json`. The [interactive prototype](prototype/) shares the editor components and uses a sample feed.
 
 - `convertLegacy(config, version)` validates edited 1.x settings and converts them to the versioned format in `settings.mjs`. Its review data stays separate from the settings.
+- `createStorage(manager)` validates manager data and verifies each confirmed save. An interrupted write keeps the last working pair of preferences available.
 - `createRuleFilter(rules)` prepares the rules once and returns a function that decides whether to hide a card. It leaves the DOM untouched.
 - Rollup embeds `src/styles.css` in the userscript at build time.
 - `watchFeed(window, settings)` applies those decisions and returns a cleanup function. Call it before starting another watcher. Each feed has its own `FeedLoader` for pagination and cancellation.
 
-The browser file is `out/activityFeedFilter.user.js`. For a live check, use a temporary browser profile with just that copy enabled. Enable `runOn.guestHome` and `remove.uncommented`, then compare the [guest feed](https://anilist.co/social) before and after **Load More**. Check an anime or manga social page and a profile with its filter both enabled and disabled.
+The browser file is `out/activityFeedFilter.user.js`. For a live check, use a temporary browser profile with just that copy enabled. On an anime or manga Social page, choose **Hide matching** and **No comments**, then compare the preview with the result after applying and reloading.
 
 Before releasing, update the package version and changelog and test the generated file. Publishing is a separate manual step.
 

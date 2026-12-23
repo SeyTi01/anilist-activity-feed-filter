@@ -2,7 +2,6 @@ div.activity-entry[data-anilist-feed-filtered] {
     display: none !important;
 }
 
-.anilist-feed-error,
 .anilist-feed-cancel,
 .anilist-feed-limit {
     position: fixed;
@@ -10,16 +9,6 @@ div.activity-entry[data-anilist-feed-filtered] {
     right: 10px;
     z-index: 9999;
     box-sizing: border-box;
-}
-
-.anilist-feed-error {
-    z-index: 10000;
-    background-color: rgba(255, 0, 0, 0.85);
-    color: #fff;
-    padding: 12px 20px;
-    border-radius: 4px;
-    font: 1.4rem Roboto, sans-serif;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
 }
 
 .anilist-feed-cancel {
