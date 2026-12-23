@@ -78,7 +78,7 @@ describe('In-feed filter editor', () => {
     });
 
     it('shows distinct empty, no-match and no-rule states and discards Reset and Escape', async () => {
-        dom = createEditorDom();
+        dom = createEditorDom({ after: '' });
         const { open, get, check, feed, flush, window, document, manager } = dom;
 
         open();
@@ -100,22 +100,77 @@ describe('In-feed filter editor', () => {
         expect(manager.values.size).to.equal(0);
     });
 
+    it('offers to search only when Apply can load more and the draft is below its minimum', async () => {
+        dom = createEditorDom();
+        const { open, get, check, change, feed, flush, clock, clicks, apply, manager } = dom;
+        const action = () => get('.aff-actions .aff-primary').textContent;
+
+        open();
+        check('Only show matching');
+        check('Images');
+        expect(action()).to.equal('Apply');
+        feed.insertAdjacentHTML('beforeend', activities.text);
+        await flush();
+        expect(get('.aff-count').textContent).to.equal('0 of 1 visible so far');
+        expect(action()).to.equal('Apply & search');
+        const trigger = get('.scroller');
+
+        trigger.remove();
+        await flush();
+        expect(action()).to.equal('Apply');
+        feed.after(trigger);
+        await flush();
+        expect(action()).to.equal('Apply & search');
+        feed.insertAdjacentHTML('beforeend', activities.images);
+        await flush();
+        expect(get('.aff-count').textContent).to.equal('1 of 2 visible so far');
+        get('#aff-tab-preferences').click();
+        change('input[type="number"]', '1');
+        expect(action()).to.equal('Apply');
+        change('input[type="number"]', '3');
+        change('[aria-label="Home"]', 'disabled');
+        expect(action()).to.equal('Apply');
+        change('[aria-label="Home"]', 'default');
+        expect(action()).to.equal('Apply & search');
+        clock.tick(200);
+        expect(clicks).to.be.empty;
+        expect(manager.values.size).to.equal(0);
+        await apply();
+        clock.tick(200);
+        expect(clicks).to.have.length(1);
+        expect(get('.aff-loading [role="status"]').textContent).to.include('1 of 3 found');
+        feed.insertAdjacentHTML('beforeend', activities.images);
+        await flush();
+        clock.tick(200);
+        expect(get('.aff-loading [role="status"]').textContent).to.include('2 of 3 found');
+        get('.anilist-feed-cancel').click();
+        expect(get('.aff-loading')).to.be.null;
+    });
+
     it('edits independent standalone choices and AND groups with OR alternatives', async () => {
         dom = createEditorDom({ cards: activities.images + activities.imagesUnliked + activities.videosUncommented });
         const { open, get, all, check, change, apply, manager } = dom;
 
         open();
-        const add = () => all('button').find(button => /^\+ Add (AND|OR) group$/.test(button.textContent)).click();
+        const add = () => all('button').find(button => button.textContent === '+ Add group').click();
 
         add();
-        expect(get('.aff-error').textContent).to.include('Choose every condition');
-        expect(get('.aff-actions .aff-primary').disabled).to.be.true;
+        expect(get('.aff-error').textContent).to.be.empty;
+        expect(get('.aff-or')).to.be.null;
         change('[aria-label="Group 1, condition 1"]', 'images');
+        expect(get('.aff-error').textContent).to.be.empty;
+        await apply();
+        expect(get('.aff-error').textContent).to.include('Choose every condition');
+        expect(dom.document.activeElement).to.equal(get('[aria-label="Group 1, condition 2"]'));
+        expect(manager.values.size).to.equal(0);
         change('[aria-label="Group 1, condition 2"]', 'unliked');
+        expect(get('.aff-error').textContent).to.be.empty;
         expect(get('.aff-count').textContent).to.include('2 of 3');
         check('Images');
         expect(get('.aff-count').textContent).to.include('1 of 3');
         add();
+        expect(get('.aff-error').textContent).to.be.empty;
+        expect(all('.aff-or, .aff-join').map(node => node.textContent)).to.deep.equal(['AND', 'OR', 'AND']);
         change('[aria-label="Group 2, condition 1"]', 'videos');
         change('[aria-label="Group 2, condition 2"]', 'uncommented');
         expect(get('.aff-count').textContent).to.include('0 of 3');
@@ -125,9 +180,64 @@ describe('In-feed filter editor', () => {
         expect(manager.storage.read().settings.shared.groups).to.deep.equal([['images', 'unliked'], ['videos', 'uncommented']]);
         open();
         get('[aria-label="Remove group 1"]').click();
+        expect(get('.aff-or')).to.be.null;
         change('[aria-label="Group 1, condition 1"]', 'text');
         await apply();
         expect(dom.visibleCards()).to.have.length(3);
+    });
+
+    it('closes unused keyword fields without losing phrases or letting empty fields block Apply', async () => {
+        dom = createEditorDom({ cards: activities.text });
+        const { open, get, check, change, apply, manager } = dom;
+        const field = '[aria-label="Keyword 1, term 1"]';
+
+        open();
+        check('Keywords');
+        expect(get('.aff-error').textContent).to.be.empty;
+        check('Keywords');
+        expect(get(field)).to.be.null;
+        expect(get('.aff-error').textContent).to.equal('');
+        expect(get('.aff-actions .aff-primary').disabled).to.be.false;
+        check('Keywords');
+        change(field, 'Text');
+        check('Match case');
+        get('[aria-label="Add required term to keyword 1"]').click();
+        check('Keywords');
+        expect(get(field)).to.be.null;
+        await apply();
+        const { shared } = manager.storage.read().settings;
+
+        expect(shared.groups).to.be.empty;
+        expect(shared.keywords).to.deep.equal([['Text']]);
+        open();
+        expect(get(field)).to.be.null;
+        check('Keywords');
+        expect(get(field).value).to.equal('Text');
+        expect(get('.aff-count').textContent).to.include('0 of 1 visible so far');
+        get('[aria-label="Remove keyword 1"]').click();
+        expect(dom.document.activeElement.parentElement.textContent).to.equal('Keywords');
+    });
+
+    it('keeps the keyword editor open until the last combination using it is removed or changed', () => {
+        const initial = defaultSettings();
+
+        initial.shared.groups = [['containsStrings'], ['text', 'containsStrings']];
+        initial.shared.keywords = [['Text']];
+        dom = createEditorDom({ initial, cards: activities.text });
+        const { open, get, check, change } = dom;
+        const field = '[aria-label="Keyword 1, term 1"]';
+        const condition = '[aria-label="Group 1, condition 2"]';
+
+        open();
+        check('Keywords');
+        expect(get(field).value).to.equal('Text');
+        expect(get('.aff-count').textContent).to.include('0 of 1 visible so far');
+        change(condition, 'unliked');
+        expect(get(field)).to.be.null;
+        change(condition, 'containsStrings');
+        expect(get(field).value).to.equal('Text');
+        get('[aria-label="Remove group 1"]').click();
+        expect(get(field)).to.be.null;
     });
 
     it('edits phrases, case, required terms and alternatives without interpreting punctuation', async () => {
@@ -136,8 +246,15 @@ describe('In-feed filter editor', () => {
 
         open();
         check('Keywords');
+        expect(get('.aff-error').textContent).to.be.empty;
+        get('#aff-tab-preferences').click();
+        expect(get('.aff-error').textContent).to.be.empty;
+        await apply();
         expect(get('.aff-error').textContent).to.include('keyword');
+        expect(dom.document.activeElement).to.equal(get('[aria-label="Keyword 1, term 1"]'));
+        expect(manager.values.size).to.equal(0);
         change('[aria-label="Keyword 1, term 1"]', 'hello, world!');
+        expect(get('.aff-error').textContent).to.be.empty;
         expect(get('.aff-count').textContent).to.include('1 of 3');
         check('Match case');
         expect(get('.aff-count').textContent).to.include('3 of 3');
@@ -145,13 +262,15 @@ describe('In-feed filter editor', () => {
         get('[aria-label="Add required term to keyword 1"]').click();
         change('[aria-label="Keyword 1, term 2"]', '日');
         expect(get('.aff-count').textContent).to.include('2 of 3');
-        all('button').find(button => button.textContent === '+ Add OR phrase').click();
+        all('button').find(button => button.textContent === '+ Add phrase').click();
+        expect(all('.aff-or, .aff-join').map(node => node.textContent)).to.deep.equal(['AND', 'OR']);
         change('[aria-label="Keyword 2, term 1"]', 'αβ');
         expect(get('.aff-count').textContent).to.include('1 of 3');
         await apply();
         expect(manager.storage.read().settings.shared.keywords).to.deep.equal([['Hello, world!', '日'], ['αβ']]);
         open();
         get('[aria-label="Remove keyword 2"]').click();
+        expect(get('.aff-or')).to.be.null;
         get('[aria-label="Remove term 2 in keyword 1"]').click();
         expect(get('.aff-count').textContent).to.include('1 of 3');
         get('[aria-label="Remove keyword 1"]').click();

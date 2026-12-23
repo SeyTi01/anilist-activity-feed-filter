@@ -19,24 +19,22 @@ function scopeText(settings, feedName) {
         : 'No feeds currently use the defaults.';
 }
 
-function checkDraft(settings, rules) {
+function draftProblem(settings, rules) {
     if (rules?.groups.some(group => group.includes(''))) {
-        throw new Error('Choose every condition in the group or remove it.');
+        return { page: 'filters', field: '.aff-group select', message: 'Choose every condition in the group or remove it.' };
     }
 
     if (rules?.keywords.some(group => group.includes(''))) {
-        throw new Error('Enter each keyword or remove the empty field.');
+        return { page: 'filters', field: '.aff-group input', message: 'Enter each keyword or remove the empty field.' };
     }
 
     if (rules?.groups.some(group => group.includes('containsStrings')) && !rules.keywords.length) {
-        throw new Error('Add a keyword phrase or remove Keywords from your rules.');
+        return { page: 'filters', field: '.aff-add-phrase', message: 'Add a keyword phrase or remove Keywords from your rules.' };
     }
 
     if (!Number.isSafeInteger(settings.targetLoadCount) || settings.targetLoadCount < 1) {
-        throw new Error('In Preferences, enter a minimum of 1 or more in whole numbers.');
+        return { page: 'preferences', field: 'input[type="number"]', message: 'Enter a minimum of 1 or more in whole numbers.' };
     }
-
-    validateSettings(settings);
 }
 
 function showText(node, value) {
@@ -50,11 +48,13 @@ export function openEditor({
     settings,
     feedName,
     getCards,
+    canLoadMore,
     onApply,
     onClose,
     renderTransfer,
     initialPage = 'filters',
     notice = '',
+    onDismissNotice,
     previous,
 }) {
     const { element, button, select } = elements(document);
@@ -62,6 +62,7 @@ export function openEditor({
     const dialog = element('dialog', 'aff-dialog');
     const heading = element('h2', '', 'Activity filters');
     const tabs = element('div', 'aff-tabs');
+    const banner = element('div', 'aff-notice');
     const body = element('div', 'aff-body');
     const count = element('strong', 'aff-count');
     const summary = element('span', 'aff-summary');
@@ -72,7 +73,7 @@ export function openEditor({
     const apply = button('Apply', save, 'aff-primary');
     const pages = { filters: 'Filters', preferences: 'Preferences' };
     let draft = copySettings(settings);
-    let beforeImport;
+    let beforeReview;
     let review;
     let currentPage;
     let disposeTransfer;
@@ -92,9 +93,11 @@ export function openEditor({
         const cards = Array.from(getCards());
         const hide = createRuleFilter(rules);
         const visible = cards.filter(card => !hide(card)).length;
+        const search = rules && cards.length && visible < draft.targetLoadCount && canLoadMore();
         const noMatches = rules?.groups.length && (rules.mode === 'only' ? !visible : visible === cards.length);
-        const result = noMatches ? ' · No matches' : !visible ? ' · None visible' : '';
+        const result = search ? ' so far' : noMatches ? ' · No matches' : !visible ? ' · None visible' : '';
 
+        showText(apply, search ? 'Apply & search' : 'Apply');
         showText(count, cards.length ? `${visible} of ${cards.length} visible${result}` : 'No activities loaded');
         showText(summary, ruleSummary(rules));
     }
@@ -104,21 +107,19 @@ export function openEditor({
             return;
         }
 
-        let message = '';
+        const incomplete = !!draftProblem(draft, currentRules());
 
-        try {
-            checkDraft(draft, currentRules());
-        } catch (problem) {
-            message = problem.message;
+        apply.disabled = currentPage === 'transfer' && !review;
+        preview.hidden = incomplete;
+        showText(error, '');
+
+        if (incomplete) {
+            showText(apply, 'Apply');
         }
-
-        apply.disabled = !!message || (currentPage === 'transfer' && !review);
-        preview.hidden = !!message;
-        showText(error, message);
 
         // Never copy an incomplete shared group into a different feed.
         for (const control of body.querySelectorAll('.aff-feed-mode')) {
-            control.disabled = !!message;
+            control.disabled = incomplete;
         }
 
         previewCards();
@@ -144,12 +145,28 @@ export function openEditor({
             return;
         }
 
+        const problem = draftProblem(draft, currentRules());
+
+        if (problem) {
+            if (currentPage !== problem.page) {
+                showPage(problem.page);
+            }
+
+            showText(error, problem.message);
+            const fields = Array.from(body.querySelectorAll(problem.field));
+            const field = fields.find(input => !input.value) ?? fields[0];
+
+            field?.focus();
+
+            return;
+        }
+
         saving = true;
         dialog.inert = true;
 
         try {
-            checkDraft(draft, currentRules());
-            await onApply(copySettings(draft), !!review);
+            validateSettings(draft);
+            await onApply(copySettings(draft), !!review && !review.recovery);
             close();
         } catch (problem) {
             saving = false;
@@ -166,7 +183,7 @@ export function openEditor({
         if (currentPage === 'preferences') {
             draft = defaultSettings();
             review = null;
-            beforeImport = null;
+            beforeReview = null;
         } else {
             Object.assign(currentRules(), defaultSettings().shared);
         }
@@ -235,6 +252,20 @@ export function openEditor({
         body.append(feeds, element('section', '', minimum, help));
     }
 
+    function replaceDraft(value, source = true) {
+        validateSettings(value);
+        beforeReview ??= draft;
+        review = source;
+        draft = copySettings(value);
+        refresh();
+    }
+
+    function reviewPrevious() {
+        banner.remove();
+        replaceDraft(previous, { label: 'previous settings', warnings: [], recovery: true });
+        showPage('transfer');
+    }
+
     function showPage(name) {
         disposeTransfer?.();
         disposeTransfer = null;
@@ -242,6 +273,7 @@ export function openEditor({
         body.replaceChildren();
         body.scrollTop = 0;
         body.setAttribute('aria-labelledby', `aff-tab-${name}`);
+        banner.querySelector('.aff-restore')?.toggleAttribute('hidden', name === 'transfer');
 
         for (const tab of tabs.children) {
             const selected = tab.id === `aff-tab-${name}`;
@@ -262,16 +294,11 @@ export function openEditor({
                 container: body,
                 getDraft: () => copySettings(draft),
                 review,
-                replaceDraft(value, source = true) {
-                    validateSettings(value);
-                    beforeImport ??= draft;
-                    review = source;
-                    draft = copySettings(value);
-                    refresh();
-                },
-                discardImport() {
-                    draft = beforeImport;
-                    beforeImport = null;
+                replaceDraft,
+                reviewPrevious: previous ? reviewPrevious : null,
+                discardReview() {
+                    draft = beforeReview;
+                    beforeReview = null;
                     review = null;
                     showPage('transfer');
                     tabs.querySelector('[aria-selected="true"]').focus();
@@ -344,19 +371,18 @@ export function openEditor({
 
     dialog.append(header, tabs);
 
-    if (notice || previous) {
-        const banner = element('div', 'aff-notice', notice);
+    if (notice) {
+        banner.append(element('span', '', notice));
 
         if (previous) {
-            banner.append(button('Review previous settings', () => {
-                draft = copySettings(previous);
-                review = null;
-                beforeImport = null;
-                banner.textContent = 'Previous settings loaded for review. Apply to restore or Cancel to keep your current settings.';
-                showPage('filters');
-                body.querySelector('input, select')?.focus();
-            }, 'aff-link aff-restore'));
+            banner.append(button('Review recovery copy', reviewPrevious, 'aff-link aff-restore'));
         }
+
+        banner.append(button('Dismiss', () => {
+            banner.remove();
+            onDismissNotice?.();
+            tabs.querySelector('[aria-selected="true"]').focus();
+        }, 'aff-link aff-dismiss'));
 
         dialog.append(banner);
     }

@@ -124,8 +124,10 @@ describe('Choosing filters for each feed', () => {
 
         for (const invalid of ['', '0', '-1', '1.5']) {
             change(target, invalid);
-            expect(get('.aff-actions .aff-primary').disabled).to.be.true;
+            expect(get('.aff-error').textContent).to.be.empty;
+            await apply();
             expect(get('.aff-error').textContent).to.include('whole numbers');
+            expect(dom.document.activeElement).to.equal(get(target));
         }
 
         expect(manager.values.size).to.equal(0);

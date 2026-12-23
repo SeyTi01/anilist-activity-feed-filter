@@ -1,5 +1,6 @@
 .aff-dialog,
 .aff-controls,
+.aff-loading,
 .aff-banner {
     --aff-panel: rgb(var(--color-foreground, 250, 250, 250));
     --aff-tint: rgb(var(--color-background, 237, 241, 245));
@@ -15,13 +16,13 @@
     text-align: left;
 }
 
-.site-theme-dark :is(.aff-dialog, .aff-controls, .aff-banner) {
+.site-theme-dark :is(.aff-dialog, .aff-controls, .aff-loading, .aff-banner) {
     --aff-link: #7cd0ff;
     --aff-error: #ff93a8;
     color-scheme: dark;
 }
 
-:is(.aff-dialog, .aff-controls, .aff-banner) *,
+:is(.aff-dialog, .aff-controls, .aff-loading, .aff-banner) *,
 .aff-dialog,
 .aff-banner {
     box-sizing: border-box;
@@ -31,7 +32,7 @@
     display: none !important;
 }
 
-:is(.aff-dialog, .aff-controls, .aff-banner) button,
+:is(.aff-dialog, .aff-controls, .aff-loading, .aff-banner) button,
 .aff-dialog :is(input, select, textarea) {
     margin: 0;
     border-radius: 6px;
@@ -40,7 +41,7 @@
     line-height: 1.3;
 }
 
-:is(.aff-dialog, .aff-controls, .aff-banner) button {
+:is(.aff-dialog, .aff-controls, .aff-loading, .aff-banner) button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -52,12 +53,12 @@
     cursor: pointer;
 }
 
-:is(.aff-dialog, .aff-controls, .aff-banner) button:hover {
+:is(.aff-dialog, .aff-controls, .aff-loading, .aff-banner) button:hover {
     color: var(--aff-link);
     background-color: var(--aff-selected);
 }
 
-:is(.aff-dialog, .aff-controls, .aff-banner) :focus-visible {
+:is(.aff-dialog, .aff-controls, .aff-loading, .aff-banner) :focus-visible {
     outline: 2px solid var(--aff-link);
     outline-offset: 2px;
 }
@@ -238,8 +239,20 @@
 }
 
 .aff-dialog .aff-notice {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
     padding-block: 8px;
     background: var(--aff-selected);
+}
+
+.aff-dialog .aff-notice span {
+    flex: 1 1 280px;
+}
+
+.aff-dialog .aff-dismiss {
+    margin-left: auto;
 }
 
 .aff-dialog .aff-body {
@@ -320,6 +333,10 @@
 
 .aff-dialog .aff-scope {
     margin-bottom: 16px;
+}
+
+.aff-dialog .aff-scope select {
+    flex: none;
 }
 
 .aff-dialog .aff-mode {
@@ -432,6 +449,23 @@
     white-space: nowrap;
 }
 
+.aff-dialog .aff-or {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--aff-link);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.aff-dialog .aff-or::before,
+.aff-dialog .aff-or::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--aff-line);
+}
+
 .aff-dialog footer {
     border-top: 1px solid var(--aff-line);
     padding-block: 16px;
@@ -456,18 +490,24 @@
     margin-top: 14px;
 }
 
+.aff-dialog .aff-error:empty + .aff-preview[hidden] + .aff-actions {
+    margin-top: 0;
+}
+
 .aff-dialog .aff-cancel {
     margin-left: auto;
     background: var(--aff-tint);
 }
 
-.aff-dialog .aff-primary {
+.aff-dialog .aff-primary,
+.aff-loading.anilist-feed-limit button {
     min-width: 96px;
     background: var(--aff-blue);
     color: #0b1622;
 }
 
-.aff-dialog .aff-primary:hover {
+.aff-dialog .aff-primary:hover,
+.aff-loading.anilist-feed-limit button:hover {
     color: #0b1622;
     background: #75ceff;
 }
@@ -516,6 +556,10 @@
         gap: 4px;
     }
 
+    .aff-dialog .aff-actions button {
+        padding-inline: 8px;
+    }
+
     .aff-dialog .aff-primary {
         min-width: 72px;
     }
@@ -527,6 +571,16 @@
     .aff-dialog .aff-check,
     .aff-dialog button {
         min-height: 36px;
+    }
+}
+
+@media (max-width: 360px) {
+    .aff-dialog .aff-actions {
+        flex-wrap: wrap;
+    }
+
+    .aff-dialog .aff-actions .aff-primary {
+        flex-basis: 100%;
     }
 }
 

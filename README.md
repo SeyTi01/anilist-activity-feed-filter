@@ -33,16 +33,18 @@ In **Preferences**, choose which feeds use the shared **Default** rules. **Custo
 
 ### Combine conditions
 
-- Each standalone checkbox is one rule. To match images with no likes, choose **Add AND group**, then **Images** and **No likes**. Leave the standalone **Images** box clear unless you want to match every image as well.
-- A post matches if it satisfies any rule. **Add OR group** creates another alternative. **Only show matching** keeps just the matches. With no rules, both modes show everything.
-- **Add phrase** matches text. Use **+ AND** for another required term in the same post, **Add OR phrase** for alternatives and **Match case** for capitalization.
+- Each standalone checkbox is one rule. To match images with no likes, choose **Add group**, then **Images** and **No likes**. Leave the standalone **Images** box clear unless you want to match every image as well.
+- A post matches if it satisfies any rule. **AND** joins requirements in a group. **OR** separates groups. **Only show matching** keeps just the matches. With no rules, both modes show everything.
+- Choose **Keywords** to enter a phrase. Use **+ AND** for another required term in the same post, **Add phrase** for alternatives and **Match case** for capitalization. The editor closes when no rule uses keywords. Re-enable them to reuse your phrases.
 - **Reset filters** clears the current rules in the draft. **Reset all** in Preferences resets every feed and the minimum. **Cancel** or Escape discards the draft.
 
 ### Loading more activities
 
 The script hides cards in place so AniList can finish rendering them. It checks every image, so a post with both a GIF and a still image can match either rule. **Videos & YouTube** also matches embedded YouTube players.
 
-On the first batch and after each **Load More** click, the script tries to reach the minimum number of new visible activities. The default is two. If ten automatic attempts leave you short and more activities may be available, **Search limit reached** appears. **Continue loading** allows ten more attempts. Activities already found still count toward the same target.
+If the loaded activities fall short of your minimum and AniList offers more, choose **Apply & search**. Even with zero visible so far, the script will try to find more activities. The preview itself never requests a page.
+
+The loading panel shows progress toward the minimum for the first batch and each **Load More** click. The default is two new visible activities. If ten automatic attempts leave you short and more activities may be available, **Search limit reached** appears. **Continue loading** allows ten more attempts. Activities already found still count toward the same target.
 
 Loading stops when you select **Cancel** or after 15 seconds without new cards.
 
@@ -59,7 +61,9 @@ Loading stops when you select **Cancel** or after 15 seconds without new cards.
 
 Choose **Filters → Import & export → Download saved backup**. Keep the JSON file somewhere private. It contains the last applied settings, including keywords and inactive custom rules. To restore it, choose the file on the same tab, review the differences and select **Apply**. Use a newer script if the backup needs a newer settings format.
 
-For a recent change, **Review previous settings** loads the manager's last recovery copy into the editor. Check it before applying. If a save fails, check your manager's storage permissions and retry. Closing the entire browser immediately after **Apply** can lose the last change. Keep an independent backup before switching managers or removing the script.
+To undo a recent change, open **Import & export → Review previous settings**. Compare the copy from before your last change with the current save. **Discard review** returns to your draft. **Apply** restores the reviewed settings.
+
+If the current save is missing or damaged, **Dismiss** hides the notice until you reload. Any recovery copy stays available in **Import & export**. If a save fails, check your manager's storage permissions and retry. Closing the entire browser immediately after **Apply** can lose the last change. Keep an independent backup before switching managers or removing the script.
 
 ## 1.x configuration
 

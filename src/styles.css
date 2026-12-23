@@ -2,56 +2,76 @@ div.activity-entry[data-anilist-feed-filtered] {
     display: none !important;
 }
 
-.anilist-feed-cancel,
-.anilist-feed-limit {
+.aff-loading {
     position: fixed;
-    bottom: 10px;
-    right: 10px;
+    right: max(16px, env(safe-area-inset-right));
+    bottom: max(16px, env(safe-area-inset-bottom));
     z-index: 9999;
     box-sizing: border-box;
-}
-
-.anilist-feed-cancel {
-    display: block;
-    background-color: rgb(var(--color-background-blue-dark));
-    color: rgb(var(--color-text-bright));
-    font: 1.6rem Roboto, sans-serif;
-}
-
-.anilist-feed-cancel[hidden] {
-    display: none;
-}
-
-.anilist-feed-limit {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    justify-content: center;
     gap: 12px;
-    max-width: calc(100vw - 20px);
-    padding: 10px 10px 10px 16px;
-    border-radius: 6px;
-    background: rgb(var(--color-background-blue-dark, 21, 31, 46));
-    color: white;
-    box-shadow: 0 3px 14px rgba(0, 0, 0, 0.2);
-    font: 500 15px/1.4 Roboto, sans-serif;
+    max-width: calc(100vw - 32px);
+    padding: 10px 12px 10px 16px;
+    border: 1px solid var(--aff-line);
+    border-radius: 12px;
+    background: var(--aff-panel);
+    box-shadow: 0 4px 24px rgba(6, 13, 34, .18);
 }
 
-.anilist-feed-limit button {
-    border: 0;
-    border-radius: 4px;
-    padding: 8px 12px;
-    background: #3db4f2;
-    color: #0b1622;
-    font: inherit;
-    cursor: pointer;
+.aff-loading [role="status"] {
+    display: grid;
+    gap: 1px;
+    margin-right: 8px;
+    overflow-wrap: anywhere;
 }
 
-.anilist-feed-limit button:hover {
-    background: #75ceff;
+.aff-loading [role="status"] span {
+    color: var(--aff-muted);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
 }
 
-.anilist-feed-limit button:focus-visible {
-    outline: 2px solid white;
-    outline-offset: 2px;
+.aff-loading:not(.anilist-feed-limit)::before {
+    content: "";
+    flex: none;
+    width: 18px;
+    height: 18px;
+    border: 3px solid var(--aff-selected);
+    border-top-color: var(--aff-blue);
+    border-right-color: var(--aff-blue);
+    border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .aff-loading:not(.anilist-feed-limit)::before {
+        animation: aff-search 1s linear infinite;
+    }
+
+    @keyframes aff-search {
+        to {
+            transform: rotate(1turn);
+        }
+    }
+}
+
+.aff-loading .anilist-feed-cancel {
+    background: var(--aff-tint);
+}
+
+.aff-loading button {
+    min-height: 36px;
+}
+
+@media (max-width: 420px) {
+    .aff-loading {
+        justify-content: center;
+        gap: 10px;
+        padding-inline: 10px;
+    }
+
+    .aff-loading.anilist-feed-limit button {
+        max-width: 112px;
+        padding-inline: 8px;
+    }
 }

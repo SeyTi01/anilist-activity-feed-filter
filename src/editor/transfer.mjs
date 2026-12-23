@@ -16,7 +16,7 @@ function describeRules(rules) {
     return `${mode} · ${groups}\nKeywords · ${keywords || 'None'} · ${sensitivity}`;
 }
 
-function compare(document, draft, saved) {
+function compare(document, draft, saved, recovery) {
     const { element } = elements(document);
     const list = element('dl', 'aff-compare');
     let changes = 0;
@@ -48,19 +48,29 @@ function compare(document, draft, saved) {
         }
     }
 
+    if (!saved && recovery) {
+        return list;
+    }
+
     const message = !saved ? 'No saved settings to replace.' : changes ? 'Changed values show the saved version below.' : 'These match your saved preferences.';
 
     return element('div', '', element('p', '', message), list);
 }
 
-function showReview({ container, getDraft, showPage, discardImport }, source, saved) {
+function showReview({ container, getDraft, showPage, discardReview }, source, saved) {
     const document = container.ownerDocument;
     const { element, button } = elements(document);
     const title = element('h3', '', 'Review ' + source.label);
     const section = element('section', 'aff-review', title);
-    const { original, warnings } = source;
+    const { original, warnings, recovery } = source;
 
     title.tabIndex = -1;
+
+    if (recovery) {
+        section.append(element('p', '', saved
+            ? 'These are the settings from before your last saved change.'
+            : 'This is the last working copy kept by your userscript manager.'));
+    }
 
     for (const warning of warnings) {
         section.append(element('p', 'aff-warning', warning));
@@ -70,7 +80,7 @@ function showReview({ container, getDraft, showPage, discardImport }, source, sa
         section.append(element('p', '', 'Linked conditions replace their individual switches, even when those switches were off.'));
     }
 
-    section.append(compare(document, getDraft(), saved));
+    section.append(compare(document, getDraft(), saved, recovery));
 
     if (original) {
         const details = element('details', '', element('summary', '', 'Original 1.x settings'));
@@ -91,7 +101,7 @@ function showReview({ container, getDraft, showPage, discardImport }, source, sa
             'aff-tools',
             button('Edit filters', () => showPage('filters'), 'aff-link'),
             button('Edit preferences', () => showPage('preferences'), 'aff-link'),
-            button('Start over', discardImport, 'aff-link'),
+            button(recovery ? 'Discard review' : 'Start over', discardReview, 'aff-link aff-discard'),
         ),
     );
 
@@ -116,7 +126,7 @@ function download(document, settings) {
 }
 
 export function renderTransfer(options, saved) {
-    const { container, review, replaceDraft, close } = options;
+    const { container, review, replaceDraft, reviewPrevious, close } = options;
     const document = container.ownerDocument;
     const { element, button } = elements(document);
 
@@ -290,6 +300,18 @@ export function renderTransfer(options, saved) {
         ),
         copy,
     );
+
+    if (reviewPrevious) {
+        container.append(element(
+            'section',
+            '',
+            element('h3', '', 'Previous settings'),
+            element('p', '', saved
+                ? 'Compare your saved settings with the copy from before your last change.'
+                : 'Review the recovery copy kept by your userscript manager.'),
+            button('Review previous settings', reviewPrevious, 'aff-link aff-restore'),
+        ));
+    }
 
     return () => {
         disposed = true;

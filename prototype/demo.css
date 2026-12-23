@@ -175,18 +175,6 @@ main h2 {
     content: '0';
 }
 
-.anilist-feed-limit[hidden] {
-    display: none;
-}
-
-.anilist-feed-cancel {
-    border: 0;
-    border-radius: 6px;
-    padding: 10px 20px;
-    cursor: pointer;
-    font-size: 16px;
-}
-
 .demo-review:not(:empty) {
     background: var(--aff-tint);
     padding: 16px;

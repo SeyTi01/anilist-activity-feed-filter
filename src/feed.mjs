@@ -1,10 +1,11 @@
 import { createFilterControls } from './editor/controls.mjs';
 import { createRuleFilter } from './filter.mjs';
-import { FeedLoader } from './loader.mjs';
+import { FeedLoader, findLoadTrigger } from './loader.mjs';
 import { currentFeed } from './routes.mjs';
 import { ACTIVITY, FILTERED } from './selectors.mjs';
 import { effectiveRules } from './settings.mjs';
-import { UIHandler } from './ui.mjs';
+import styles from './styles.css';
+import { addStyles, createLoadingPrompt } from './ui.mjs';
 
 function inFeed(feed, card) {
     return card.closest('.activity-feed') === feed && !card.closest('.reply-wrap');
@@ -70,11 +71,12 @@ export function watchFeed(window, settings, { onOpen, onChange, onLeave, banner 
     let path;
     let feed;
     let controls;
-    let ui;
+    let style;
     let loader;
     let paused = false;
     const isCurrent = () => path === window.location.pathname && feed?.isConnected;
     const stopLoading = () => loader?.stop();
+    const prompt = createLoadingPrompt(document, stopLoading);
 
     function cards() {
         return feed ? Array.from(feed.querySelectorAll(ACTIVITY)).filter(entry => inFeed(feed, entry)) : [];
@@ -82,21 +84,21 @@ export function watchFeed(window, settings, { onOpen, onChange, onLeave, banner 
 
     function stopFiltering() {
         stopLoading();
-        ui?.dispose();
-        ui = null;
+        style?.remove();
+        style = null;
         loader = null;
         shouldHide = null;
         feed?.querySelectorAll(`[${FILTERED}]`).forEach(entry => entry.removeAttribute(FILTERED));
     }
 
-    function filter(entries) {
+    function filter(entries, removed = false) {
         if (loader) {
             // Removing a card breaks AniList's pending updates to that node.
             for (const entry of entries) {
                 entry.toggleAttribute(FILTERED, shouldHide(entry));
             }
 
-            loader.recordEntries(entries);
+            loader.recordEntries(entries, removed);
         }
     }
 
@@ -114,8 +116,8 @@ export function watchFeed(window, settings, { onOpen, onChange, onLeave, banner 
 
         if (rules && !paused) {
             shouldHide = createRuleFilter(rules);
-            ui = new UIHandler(document, stopLoading);
-            loader = new FeedLoader(feed, settings.targetLoadCount, ui, isCurrent);
+            style = addStyles(document, styles);
+            loader = new FeedLoader(feed, settings.targetLoadCount, prompt, isCurrent);
             filter(cards());
         }
     }
@@ -165,9 +167,10 @@ export function watchFeed(window, settings, { onOpen, onChange, onLeave, banner 
         controls?.mount(feed);
         const { entries, removed } = changedCards(feed, records);
 
-        filter(entries);
+        filter(entries, removed);
 
-        if (entries.size || removed) {
+        // A scroller can appear or disappear independently of the cards it loads.
+        if (entries.size || removed || records.some(({ target }) => target === feed || target === feed.parentElement)) {
             onChange?.();
         }
     }
@@ -194,6 +197,7 @@ export function watchFeed(window, settings, { onOpen, onChange, onLeave, banner 
 
     return {
         cards,
+        canLoadMore: () => !!feed && !!findLoadTrigger(feed),
         apply(verified) {
             settings = verified;
             paused = false;

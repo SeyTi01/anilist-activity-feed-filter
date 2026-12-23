@@ -1,6 +1,6 @@
 # Changelog
 
-## Version 2.0.0 (Unreleased)
+## Version 2.0.0-beta.2 (Preview)
 
 **Before updating, save the full edited 1.x script from your userscript manager.** An update can replace your only copy. After updating, choose **Import 1.x settings** on AniList. A fresh download cannot recover personal edits. See the [migration and recovery guide](README.md#bring-your-settings-from-1x).
 
@@ -8,6 +8,9 @@
 
 - Open **Filters** beside a feed or **Activity filters…** in the manager. Preview loaded activities, edit a draft and apply it without reloading. Pause temporarily to see every card.
 - Hide matches or show only matches. Combine conditions with AND and OR, add phrases and required terms and choose whether to match case.
+- See **AND** within a row and **OR** between alternatives. If a draft is incomplete, **Apply** focuses the field that needs attention.
+- Compare the previous save under **Import & export**. Dismiss recovery notices without losing the backup.
+- Keep phrases for reuse when the last keyword rule is unchecked or removed. **Apply & search** offers to load more when the preview falls short. Follow progress or cancel from the loading panel.
 - Use shared rules, custom rules or no filtering on Home, anime and manga Social, profiles and signed-out home. Set a minimum number of new visible activities per batch.
 - Import literal settings from 1.8 through 1.8.6 locally. Review changes, including how older image rules handled GIFs. Undo a replacement or review the previous settings.
 - Save confirmed preferences in the userscript manager across updates. Export and restore a JSON backup including inactive custom rules. The script now requests manager storage and menu access.
