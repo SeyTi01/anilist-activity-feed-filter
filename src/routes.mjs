@@ -5,6 +5,6 @@ export const routes = {
     social: /^\/(?:anime|manga)\/\d+(?:\/[^/]+)?\/social\/?$/,
 };
 
-export function isAllowed(path, runOn) {
-    return Object.keys(routes).some(name => runOn[name] && routes[name].test(path));
+export function currentFeed(path) {
+    return Object.keys(routes).find(name => routes[name].test(path));
 }

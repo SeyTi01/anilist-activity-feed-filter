@@ -24,12 +24,14 @@ export function createFeedDom({ route = '/home', cards = '', after = scroller, r
         runScripts,
     });
     const { document } = window;
+
     const feed = document.querySelector('.activity-feed');
     const clock = withGlobal(window).install({ toFake: ['setTimeout', 'clearTimeout'] });
     const observers = trackObservers(window);
     const clicks = [];
     const errors = [];
 
+    window.structuredClone ??= structuredClone;
     document.addEventListener('click', (event) => {
         if (event.target.matches('.load-more')) {
             clicks.push(event.target);
