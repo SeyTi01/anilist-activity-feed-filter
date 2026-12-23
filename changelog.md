@@ -1,12 +1,23 @@
 # Changelog
 
-## Version 1.8.6 (Unreleased)
+## Version 2.0.0 (Unreleased)
+
+**Before updating, save the full edited 1.x script from your userscript manager.** An update can replace your only copy. After updating, choose **Import 1.x settings** on AniList. A fresh download cannot recover personal edits. See the [migration and recovery guide](README.md#bring-your-settings-from-1x).
+
+### Filters and preferences
+
+- Open **Filters** beside a feed or **Activity filters…** in the manager. Preview loaded activities, edit a draft and apply it without reloading. Pause temporarily to see every card.
+- Hide matches or show only matches. Combine conditions with AND and OR, add phrases and required terms and choose whether to match case.
+- Use shared rules, custom rules or no filtering on Home, anime and manga Social, profiles and signed-out home. Set a minimum number of new visible activities per batch.
+- Import literal settings from 1.8 through 1.8.6 locally. Review changes, including how older image rules handled GIFs. Undo a replacement or review the previous settings.
+- Save confirmed preferences in the userscript manager across updates. Export and restore a JSON backup including inactive custom rules. The script now requests manager storage and menu access.
+
+### Feed fixes included in this update
 
 - Filter cards already present at startup, nested batches and delayed markdown. Keep hidden cards in the page so AniList can finish rendering them.
-- Check every image for stills and GIFs, including mixed posts.
-- Restrict filtering and loading to the selected feeds. Stop automatic loading on cancellation, navigation, ten automatic attempts or 15 seconds without new entries.
-- Reject unsupported nested configuration values before processing activities.
-- Fix installation instructions, make builds independent of the working directory and test the generated userscript.
+- Check every image for stills and GIFs, including mixed posts. Keep replies separate from the original activity.
+- Restrict filtering and loading to the selected feed. After ten automatic attempts, **Continue loading** keeps progress toward the same minimum. Cancel, navigation or 15 seconds without new cards stop the batch.
+- Reject unsupported configuration values before processing activities. Keep the current filters active when saving fails.
 
 ## Version 1.8.5 (Jul 21, 2025)
 

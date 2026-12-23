@@ -6,34 +6,45 @@ Control the content displayed in your activity feeds.
 >
 > An update can overwrite your changes. Open the installed script in your userscript manager, copy all the code, and save it in a text file. If automatic updates are enabled, do this now. The copy on Greasy Fork only contains the default settings.
 
-## Features
-
-- Filter and selectively include or exclude activities based on strings, images, videos, text, comments, or likes.
-- Configure the script to run in specific locations such as home feeds, user profile feeds, or social feeds.
-- Automatic loading of additional activities until a predefined minimum is achieved.
+With the [2.0 preview](#20-preview), you can keep discussions on anime and manga pages, hide GIFs on Home and leave profiles alone. Check the effect on loaded activities before saving. See [what changed](changelog.md).
 
 ## Installation
 
 1. Install a userscript manager such as Violentmonkey or Tampermonkey.
 2. Open [AniList Activity-Feed Filter on Greasy Fork](https://greasyfork.org/en/scripts/475234-anilist-activity-feed-filter) and choose **Install this script**.
-3. Confirm the installation in the manager. If you have 1.x, follow [1.x configuration](#1x-configuration) and back up your edits before any update. For a 2.0 build, [configure filters on AniList](#20-preview).
+3. Check the version in the manager. For 1.x, follow [1.x configuration](#1x-configuration). For 2.0, confirm the update and reload AniList. The script asks to store settings and add a manager menu command. Keep only one copy enabled.
 
 ### Download a branch build
 
-Each push to `main` or `dev`, including a merge, uploads the bundled userscript after lint and tests pass. Download the latest successful build via nightly.link or open the corresponding [GitHub Actions run](https://github.com/SeyTi01/anilist-activity-feed-filter/actions/workflows/test.yml) and download the `activityFeedFilter` artifact.
+Use [Greasy Fork](https://greasyfork.org/en/scripts/475234-anilist-activity-feed-filter) for the published script. For a branch build, download the ZIP via nightly.link or open the corresponding [GitHub Actions run](https://github.com/SeyTi01/anilist-activity-feed-filter/actions/workflows/test.yml) and download the `activityFeedFilter` artifact. The workflow uploads it after lint and tests pass on a branch push, including a merge.
 
-- [Production (`main`) ZIP](https://nightly.link/SeyTi01/anilist-activity-feed-filter/workflows/test/main/activityFeedFilter.zip)
 - [Preview (`dev`) ZIP](https://nightly.link/SeyTi01/anilist-activity-feed-filter/workflows/test/dev/activityFeedFilter.zip)
+- [Production (`main`) ZIP](https://nightly.link/SeyTi01/anilist-activity-feed-filter/workflows/test/main/activityFeedFilter.zip) will be available after the first successful push with this workflow on `main`.
 
-Extract `activityFeedFilter.user.js` and import it into your userscript manager. Back up your edited `config` before switching builds.
+Back up any 1.x edits before switching builds. Extract `activityFeedFilter.user.js` and import it into your userscript manager. If the manager offers to create a second entry, check the script name and namespace before proceeding.
 
-### 2.0 preview
+## 2.0 preview
 
 On a feed with no saved settings, choose **Configure**, **Import 1.x settings** or **Later**. The feed stays unchanged until you choose **Apply**. **Later** dismisses setup until you reload. Reopen **Filters** beside the feed heading or **Activity filters…** in the userscript manager, even if you disabled every feed.
 
-To find discussions, choose **Hide matching** and **No comments**. The preview counts all loaded activities, including hidden ones. **Pause** temporarily restores the feed and stops automatic loading. **Resume** uses the saved filters again.
+To find discussions on an anime page, open **Filters**, choose **Custom**, keep **Hide matching** and check **No comments**. The preview counts all loaded activities, including hidden ones. Choose **Apply** to show the discussions. You can still open their replies. **Pause** temporarily restores the feed and stops automatic loading. **Resume** uses the saved filters again.
 
-In **Preferences**, choose which feeds use the shared **Default** rules. Choose **Custom** on anime and manga Social to look for discussions there without changing Home. The first custom rules start as a copy of the defaults. Switching to **Default** or **Disabled** keeps that copy for later. **Disabled** shows all activities and stops automatic loading until you enable that feed again. The minimum visible count applies to every enabled feed, including custom feeds.
+In **Preferences**, choose which feeds use the shared **Default** rules. **Custom** starts with a separate copy of the defaults for that feed type. Anime and manga Social share one selection. Switching to **Default** or **Disabled** keeps your custom rules for later. **Disabled** shows all activities and stops automatic loading. The minimum visible count applies to every enabled feed.
+
+### Combine conditions
+
+- Each standalone checkbox is one rule. To match images with no likes, choose **Add AND group**, then **Images** and **No likes**. Leave the standalone **Images** box clear unless you want to match every image as well.
+- A post matches if it satisfies any rule. **Add OR group** creates another alternative. **Only show matching** keeps just the matches. With no rules, both modes show everything.
+- **Add phrase** matches text. Use **+ AND** for another required term in the same post, **Add OR phrase** for alternatives and **Match case** for capitalization.
+- **Reset filters** clears the current rules in the draft. **Reset all** in Preferences resets every feed and the minimum. **Cancel** or Escape discards the draft.
+
+### Loading more activities
+
+The script hides cards in place so AniList can finish rendering them. It checks every image, so a post with both a GIF and a still image can match either rule. **Videos & YouTube** also matches embedded YouTube players.
+
+On the first batch and after each **Load More** click, the script tries to reach the minimum number of new visible activities. The default is two. If ten automatic attempts leave you short and more activities may be available, **Search limit reached** appears. **Continue loading** allows ten more attempts. Activities already found still count toward the same target.
+
+Loading stops when you select **Cancel** or after 15 seconds without new cards.
 
 ### Bring your settings from 1.x
 
@@ -48,11 +59,14 @@ In **Preferences**, choose which feeds use the shared **Default** rules. Choose 
 
 Choose **Filters → Import & export → Download saved backup**. Keep the JSON file somewhere private. It contains the last applied settings, including keywords and inactive custom rules. To restore it, choose the file on the same tab, review the differences and select **Apply**. Use a newer script if the backup needs a newer settings format.
 
-For a recent change, **Review previous settings** loads the manager's last recovery copy into the editor. Check it before applying. If a save fails, check your manager's storage permissions and retry. Keep an independent backup before switching managers or removing the script.
+For a recent change, **Review previous settings** loads the manager's last recovery copy into the editor. Check it before applying. If a save fails, check your manager's storage permissions and retry. Closing the entire browser immediately after **Apply** can lose the last change. Keep an independent backup before switching managers or removing the script.
 
 ## 1.x configuration
 
-Customize the script's behavior by editing the `config` object at the top of the script file. Below are the configuration options with their valid values:
+Only 1.x uses an editable `config` object at the top of the installed script. Save your changes, reload AniList and keep a copy outside the manager. In 2.0, use [Import & export](#bring-your-settings-from-1x) to bring those settings forward.
+
+<details>
+<summary>1.x fields, grouping examples and editing instructions</summary>
 
 - `remove`:
   - `images` (Default: `false`): Set to `true` to remove activities containing images. Set to `false` to keep them.
@@ -75,34 +89,28 @@ Customize the script's behavior by editing the `config` object at the top of the
   - `profile` (Default: `false`): Set to `true` to run the script on user profile feeds. Set to `false` to exclude profile feeds from processing.
   - `guestHome` (Default: `false`): Set to `true` to run the script on the home feed for not logged-in users. Set to `false` to exclude the guest home feed from processing.
 
-## How filtering works
-
-The filter hides matching cards in place. It checks all images, so a post containing both a GIF and a still image matches either rule. Reload after editing your configuration.
-
-On the first batch and after each **Load More** click, the script tries to reach `targetLoadCount` visible new activities. If ten automatic attempts leave you short and more activities may be available, you’ll see **Search limit reached**. Select **Continue loading** to try up to ten more times. Activities already found still count toward the same target.
-
-Loading stops when you select **Cancel** or after 15 seconds without new cards.
+### How 1.x groups conditions
 
 For `containsStrings`, a flat list matches **any** string. An inner list requires **all** its strings. For example, `[['A', 'B'], 'C']` matches posts with both A and B or with C alone.
 
 For `linkedConditions`, a flat list is one group. Both `['images', 'unliked']` and `[['images', 'unliked']]` match an image post with no likes. Use separate groups for alternatives, such as `[['images'], ['unliked']]`.
 
-## Example usages
+### Examples
 
 - `options.linkedConditions: [['images', 'containsStrings'], ['uncommented', 'unliked']]`:
   - Remove activities containing either both images and specific strings, or neither comments nor likes.
 - `options.reverseConditions = true`, `remove.images = true`:
   - Remove all activities except those containing images.
 
-## Editing the config object
-
-Editing User Script Files in Violentmonkey
+### Editing 1.x in Violentmonkey
 
 1. Open the Violentmonkey extension in your browser.
 2. Click on the dashboard button.
 3. Click on the Edit (`</>`) button below the script.
 4. Make the necessary changes to the script.
 5. Click on the Save button to save the changes.
+
+</details>
 
 ## Development
 
@@ -125,7 +133,7 @@ Edit the modules in `src/`. Rollup bundles `main.mjs` into one readable userscri
 
 The browser file is `out/activityFeedFilter.user.js`. For a live check, use a temporary browser profile with just that copy enabled. On an anime or manga Social page, choose **Hide matching** and **No comments**, then compare the preview with the result after applying and reloading.
 
-Before releasing, update the package version and changelog and test the generated file. Publishing is a separate manual step.
+See the [draft 2.0 release instructions](docs/release-2.0.md). Publishing is a separate manual step.
 
 ## Author
 
