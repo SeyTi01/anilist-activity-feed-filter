@@ -1,4 +1,4 @@
-import { conditionNames, booleanConditions } from './filter.mjs';
+import { conditionNames, booleanConditions } from './conditions.mjs';
 import { routes } from './routes.mjs';
 
 export function validateConfig(config) {

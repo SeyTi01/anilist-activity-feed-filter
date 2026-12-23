@@ -94,10 +94,10 @@ Run `npm run lint` to rebuild the userscript and check both the source and the g
 
 Edit the modules in `src/`. Rollup bundles `main.mjs` into one readable userscript. The build takes the version from `package.json` and keeps the editable defaults from `config.mjs` at the top.
 
-- `validate.mjs` checks settings against the conditions in `filter.mjs` and the paths in `routes.mjs`.
-- `createFilter(config)` prepares the rules once and returns a function that decides whether to hide a card. It leaves the DOM untouched.
+- `convertLegacy(config, version)` validates edited 1.x settings and converts them to the versioned format in `settings.mjs`. Its review data stays separate from the settings.
+- `createRuleFilter(rules)` prepares the rules once and returns a function that decides whether to hide a card. It leaves the DOM untouched.
 - Rollup embeds `src/styles.css` in the userscript at build time.
-- `watchFeed(window, config)` applies those decisions and returns a cleanup function. Call it before starting another watcher. Each feed has its own `FeedLoader` for pagination and cancellation.
+- `watchFeed(window, settings)` applies those decisions and returns a cleanup function. Call it before starting another watcher. Each feed has its own `FeedLoader` for pagination and cancellation.
 
 The browser file is `out/activityFeedFilter.user.js`. For a live check, use a temporary browser profile with just that copy enabled. Enable `runOn.guestHome` and `remove.uncommented`, then compare the [guest feed](https://anilist.co/social) before and after **Load More**. Check an anime or manga social page and a profile with its filter both enabled and disabled.
 

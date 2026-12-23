@@ -1,7 +1,8 @@
-import { createFilter } from './filter.mjs';
+import { createRuleFilter } from './filter.mjs';
 import { FeedLoader } from './loader.mjs';
-import { isAllowed } from './routes.mjs';
+import { currentFeed } from './routes.mjs';
 import { ACTIVITY, FILTERED } from './selectors.mjs';
+import { effectiveRules } from './settings.mjs';
 import { UIHandler } from './ui.mjs';
 
 function affectedEntries(feed, records) {
@@ -34,11 +35,10 @@ function affectedEntries(feed, records) {
     return entries;
 }
 
-export function watchFeed(window, config) {
+export function watchFeed(window, settings) {
     const { document } = window;
-    const shouldHide = createFilter(config);
+    let shouldHide;
     let path;
-    let routeEnabled;
     let feed;
     let loader;
     const isCurrent = () => path === window.location.pathname && feed?.isConnected;
@@ -59,10 +59,13 @@ export function watchFeed(window, config) {
 
         if (path !== window.location.pathname) {
             path = window.location.pathname;
-            routeEnabled = isAllowed(path, config.runOn);
+            const name = currentFeed(path);
+            const rules = name && effectiveRules(settings, name);
+
+            shouldHide = rules && createRuleFilter(rules);
         }
 
-        if (!routeEnabled) {
+        if (!shouldHide) {
             return;
         }
 
@@ -77,7 +80,7 @@ export function watchFeed(window, config) {
                 return;
             }
 
-            loader = new FeedLoader(feed, config.options.targetLoadCount, ui, isCurrent);
+            loader = new FeedLoader(feed, settings.targetLoadCount, ui, isCurrent);
             entries = feed.querySelectorAll(ACTIVITY);
         }
 

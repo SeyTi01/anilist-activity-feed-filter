@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { watchFeed } from '../src/index.mjs';
+import { convertLegacy, watchFeed } from '../src/index.mjs';
 import { activities, createFeedDom, settings } from './fixtures/index.mjs';
 
 describe('Feed lifecycle', () => {
@@ -9,7 +9,7 @@ describe('Feed lifecycle', () => {
         try {
             const load = document.querySelector('.load-more');
             const card = feed.firstElementChild;
-            const stop = watchFeed(window, settings({ remove: { unliked: true } }));
+            const stop = watchFeed(window, convertLegacy(settings({ remove: { unliked: true } }), '1.8.6').settings);
 
             expect(window.getComputedStyle(card).display).to.equal('none');
             load.click();
@@ -26,7 +26,7 @@ describe('Feed lifecycle', () => {
             expect(document.querySelector('[data-anilist-feed-filtered], .cancel-button')).to.be.null;
             expect(clock.countTimers()).to.equal(0);
 
-            const stopAgain = watchFeed(window, settings({ remove: { images: true } }));
+            const stopAgain = watchFeed(window, convertLegacy(settings({ remove: { images: true } }), '1.8.6').settings);
 
             expect(window.getComputedStyle(card).display).to.equal('block');
             expect(window.getComputedStyle(feed.lastElementChild).display).to.equal('none');

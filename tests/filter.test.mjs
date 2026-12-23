@@ -1,8 +1,12 @@
 import { expect } from 'chai';
-import { createFilter } from '../src/index.mjs';
+import { convertLegacy, createRuleFilter } from '../src/index.mjs';
 import { activities, createFeedDom, image, video, textActivity, settings } from './fixtures/index.mjs';
 
-describe('Activity filtering', () => {
+function createFilter(config) {
+    return createRuleFilter(convertLegacy(config, '1.8.6').settings.shared);
+}
+
+describe('Activity filtering after conversion from 1.x', () => {
     let dom;
     let cards;
     const images = ['images', 'imagesUnliked', 'imagesVideos'];
