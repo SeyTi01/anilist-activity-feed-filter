@@ -1,6 +1,6 @@
 import { expect } from 'chai';
-import { initializeApp } from '../src/index.mjs';
-import { activities, image, listActivity, textActivity, video, youtube, loadMore, scroller, settings, createFeedDom } from './fixtures/index.mjs';
+import { convertLegacy, initializeApp } from '../src/index.mjs';
+import { activities, image, listActivity, textActivity, video, youtube, loadMore, scroller, settings, createFeedDom, createManager } from './fixtures/index.mjs';
 
 const { uncommented: liked, unliked } = activities;
 const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -19,7 +19,9 @@ describe('initializeApp', () => {
         ({ document, feed, clock, clicks, visibleCards } = dom);
         scrolls = 0;
         dom.window.addEventListener('scroll', () => scrolls++);
-        initializeApp(dom.window, settings({ remove, options, runOn }));
+        const model = convertLegacy(settings({ remove, options, runOn }), '1.8.6').settings;
+
+        initializeApp(dom.window, createManager(model).api);
     }
 
     async function append(html) {
@@ -45,20 +47,6 @@ describe('initializeApp', () => {
     }
 
     afterEach(() => dom.dispose());
-
-    it('shows a temporary error and leaves the feed untouched for invalid settings', () => {
-        start({ cards: unliked, options: { targetLoadCount: 0 } });
-        const error = document.querySelector('.config-error-message');
-
-        expect(error.textContent).to.include('options.targetLoadCount');
-        expect(dom.window.getComputedStyle(error).position).to.equal('fixed');
-        expect(dom.observers).to.be.empty;
-        expect(visibleCards()).to.have.length(1);
-        clock.tick(5000);
-        expect(error.isConnected).to.be.false;
-        expect(document.querySelector('style')).to.be.null;
-        expect(clicks).to.have.length(0);
-    });
 
     it('combines reversed linked rules with case-insensitive strings', async () => {
         start({

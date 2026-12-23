@@ -1,0 +1,143 @@
+import { schemaVersion, validateSettings } from './settings.mjs';
+
+const CURRENT = 'activityFeedFilter.settings';
+const PREVIOUS = 'activityFeedFilter.previous';
+const PENDING = 'activityFeedFilter.pending';
+
+const unavailable = 'Settings storage is unavailable. Check your userscript manager and its storage permissions, then reload.';
+const newer = 'These settings need a newer script. Update the script before saving or restoring.';
+const failed = 'Could not verify the saved settings. Your active filters have not changed. Check storage and retry, or restore the previous settings.';
+const damaged = 'Saved filters are damaged. Restore a backup or apply corrected settings.';
+
+function decode(raw) {
+    if (raw === undefined) {
+        return { status: 'empty', settings: null };
+    }
+
+    try {
+        const settings = typeof raw === 'string' ? JSON.parse(raw) : structuredClone(raw);
+
+        if (Number.isInteger(settings?.schemaVersion) && settings.schemaVersion > schemaVersion) {
+            return { status: 'future', settings: null, message: newer };
+        }
+
+        validateSettings(settings);
+
+        return { status: 'saved', settings };
+    } catch {
+        return { status: 'damaged', settings: null, message: damaged };
+    }
+}
+
+function snapshot(settings, previous) {
+    const active = decode(settings);
+    const backup = decode(previous);
+
+    if (backup.status === 'future') {
+        return { status: 'future', settings: null, previous: null, message: newer };
+    }
+
+    return { ...active, previous: backup.settings };
+}
+
+function canonical(settings) {
+    return JSON.stringify(settings, (key, value) => {
+        if (value && typeof value === 'object' && !Array.isArray(value)) {
+            return Object.fromEntries(Object.keys(value).sort().map(name => [name, value[name]]));
+        }
+
+        return value;
+    });
+}
+
+export function createStorage({ getValue, setValue } = {}) {
+    function read() {
+        try {
+            if (typeof getValue !== 'function' || typeof setValue !== 'function') {
+                throw new Error(unavailable);
+            }
+
+            const current = snapshot(getValue(CURRENT), getValue(PREVIOUS));
+            const pending = getValue(PENDING);
+
+            if (pending == null || current.status === 'future') {
+                return current;
+            }
+
+            // Until the last write is confirmed, even a reload must see the old pair.
+            if (pending.schemaVersion > schemaVersion) {
+                return { status: 'future', settings: null, previous: null, message: newer };
+            }
+
+            if (pending.schemaVersion !== schemaVersion || !Object.hasOwn(pending, 'settings') || !Object.hasOwn(pending, 'previous')) {
+                return { status: 'damaged', settings: null, previous: current.previous, message: damaged };
+            }
+
+            return snapshot(pending.status === 'empty' && pending.settings === null ? undefined : pending.settings, pending.previous);
+        } catch {
+            return { status: 'unavailable', settings: null, previous: null, message: unavailable };
+        }
+    }
+
+    function write(key, value) {
+        setValue(key, value);
+
+        if (JSON.stringify(getValue(key)) !== JSON.stringify(value)) {
+            throw new Error(failed);
+        }
+    }
+
+    function save(settings) {
+        validateSettings(settings);
+        const current = read();
+
+        if (current.status === 'future' || current.status === 'unavailable') {
+            throw new Error(current.message);
+        }
+
+        const encoded = canonical(settings);
+
+        if (current.settings && canonical(current.settings) === encoded) {
+            return current.settings;
+        }
+
+        const prior = { schemaVersion, status: current.status, settings: current.settings, previous: current.previous };
+        let committing = false;
+
+        try {
+            write(PENDING, prior);
+
+            if (current.settings) {
+                write(PREVIOUS, canonical(current.settings));
+            }
+
+            write(CURRENT, encoded);
+            committing = true;
+            write(PENDING, null);
+        } catch {
+            if (committing) {
+                try {
+                    write(PENDING, prior);
+                } catch {
+                    throw new Error('Storage stopped responding. Reload to check the saved filters before retrying.');
+                }
+            }
+
+            throw new Error(failed);
+        }
+
+        return JSON.parse(encoded);
+    }
+
+    function restore() {
+        const { previous, message } = read();
+
+        if (!previous) {
+            throw new Error(message || 'No previous settings are available. Choose a backup file or configure filters.');
+        }
+
+        return save(previous);
+    }
+
+    return { read, save, restore };
+}

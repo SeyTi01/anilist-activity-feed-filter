@@ -1,9 +1,9 @@
 import { createRuleFilter } from '../src/filter.mjs';
 import { defaultSettings, effectiveRules } from '../src/settings.mjs';
 import { listActivity, textActivity, youtube } from '../tests/fixtures/activities.mjs';
-import { createFilterControls, elements } from './controls.mjs';
-import { openEditor } from './editor.mjs';
-import { ruleSummary } from './rules.mjs';
+import { createFilterControls, elements } from '../src/editor/controls.mjs';
+import { openEditor } from '../src/editor/editor.mjs';
+import { ruleSummary } from '../src/editor/rules.mjs';
 
 const route = document.querySelector('#demo-feed');
 const feed = document.querySelector('.activity-feed');
