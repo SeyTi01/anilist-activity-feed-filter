@@ -13,7 +13,7 @@ function hasImage(node, isGif) {
 export const booleanConditions = {
     uncommented: node => !node.querySelector('div.action.replies')?.querySelector('span.count'),
     unliked: node => !node.querySelector('div.action.likes')?.querySelector('span.count'),
-    text: node => node.matches('.activity-text, .activity-message') && !node.querySelector('img, ' + VIDEO),
+    text: (node, card) => card.matches('.activity-text, .activity-message') && !node.querySelector('img, ' + VIDEO),
     images: node => hasImage(node, false),
     gifs: node => hasImage(node, true),
     videos: node => !!node.querySelector(VIDEO),

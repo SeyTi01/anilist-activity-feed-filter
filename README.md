@@ -30,7 +30,9 @@ Extract `activityFeedFilter.user.js` and import it into your userscript manager.
 
 ### 2.0 preview
 
-Open the userscript manager on AniList and choose **Activity filters…**. The first run leaves the feed alone until you choose **Apply**. The manager stores confirmed preferences and a recovery copy for this script. After a later change, choose **Review previous settings** and check the draft before applying it. If storage is unavailable, check the script's manager permissions. Keep a separate copy of your 1.x edits while the import tools are in development.
+Choose **Filters** beside an activity feed or **Activity filters…** in the userscript manager. The first run leaves the feed alone until you choose **Apply**. To find discussions, choose **Hide matching** and **No comments**. The preview counts all loaded activities, including any already hidden. **Pause** temporarily restores the feed and stops automatic loading. **Resume** uses the saved filters again.
+
+The manager stores confirmed preferences and a recovery copy for this script. After a later change, choose **Review previous settings** and check the draft before applying it. If storage is unavailable, check the script's manager permissions. Keep a separate copy of your 1.x edits while the import tools are in development.
 
 ## 1.x configuration
 
@@ -102,7 +104,7 @@ Edit the modules in `src/`. Rollup bundles `main.mjs` into one readable userscri
 - `createStorage(manager)` validates manager data and verifies each confirmed save. An interrupted write keeps the last working pair of preferences available.
 - `createRuleFilter(rules)` prepares the rules once and returns a function that decides whether to hide a card. It leaves the DOM untouched.
 - Rollup embeds `src/styles.css` in the userscript at build time.
-- `watchFeed(window, settings)` applies those decisions and returns a cleanup function. Call it before starting another watcher. Each feed has its own `FeedLoader` for pagination and cancellation.
+- `watchFeed(window, settings)` manages the current feed. Its `apply` method accepts verified settings and `dispose` releases controls, cards and observers. Each enabled feed has its own `FeedLoader` for pagination and cancellation.
 
 The browser file is `out/activityFeedFilter.user.js`. For a live check, use a temporary browser profile with just that copy enabled. On an anime or manga Social page, choose **Hide matching** and **No comments**, then compare the preview with the result after applying and reloading.
 

@@ -26,7 +26,9 @@ export function createRuleFilter(rules) {
 
     return (node) => {
         const cardResults = Object.create(null);
-        const matches = name => cardResults[name] ??= checks[name](node);
+        // Opening a discussion must not change the original post's match.
+        const content = node.querySelector(':scope > .wrap') ?? node;
+        const matches = name => cardResults[name] ??= checks[name](content, node);
         const matchesAnyGroup = groups.some(group => group.every(matches));
 
         return mode === 'only' ? !matchesAnyGroup : matchesAnyGroup;

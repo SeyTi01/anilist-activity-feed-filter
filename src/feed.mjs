@@ -1,3 +1,4 @@
+import { createFilterControls } from './editor/controls.mjs';
 import { createRuleFilter } from './filter.mjs';
 import { FeedLoader } from './loader.mjs';
 import { currentFeed } from './routes.mjs';
@@ -5,96 +6,179 @@ import { ACTIVITY, FILTERED } from './selectors.mjs';
 import { effectiveRules } from './settings.mjs';
 import { UIHandler } from './ui.mjs';
 
-function affectedEntries(feed, records) {
-    const entries = new Set();
+function inFeed(feed, card) {
+    return card.closest('.activity-feed') === feed && !card.closest('.reply-wrap');
+}
 
-    for (const { target, addedNodes } of records) {
-        if (!feed.contains(target) || !addedNodes.length) {
+function visitCards(node, visit) {
+    if (node.nodeType !== node.ELEMENT_NODE) {
+        return;
+    }
+
+    if (node.matches(ACTIVITY)) {
+        visit(node);
+    }
+
+    node.querySelectorAll(ACTIVITY).forEach(visit);
+}
+
+function changedCards(feed, records) {
+    const entries = new Set();
+    let removed = false;
+
+    for (const { target, addedNodes, removedNodes } of records) {
+        if (!feed.contains(target)) {
             continue;
         }
 
-        const updatedCard = target.closest(ACTIVITY);
+        const element = target.nodeType === target.ELEMENT_NODE ? target : target.parentElement;
 
-        if (updatedCard && !target.closest('.reply-wrap')) {
-            entries.add(updatedCard);
+        if (element.closest('.reply-wrap, .aff-controls')) {
+            continue;
+        }
+
+        const card = element.closest(ACTIVITY);
+
+        if (card && inFeed(feed, card)) {
+            entries.add(card);
         }
 
         for (const node of addedNodes) {
-            if (node.nodeType !== node.ELEMENT_NODE || !feed.contains(node)) {
-                continue;
-            }
+            visitCards(node, (entry) => {
+                if (inFeed(feed, entry)) {
+                    entries.add(entry);
+                }
+            });
+        }
 
-            if (node.matches(ACTIVITY)) {
-                entries.add(node);
-            }
-
-            node.querySelectorAll(ACTIVITY).forEach(entry => entries.add(entry));
+        for (const node of removedNodes) {
+            visitCards(node, (entry) => {
+                if (!inFeed(feed, entry)) {
+                    entry.removeAttribute(FILTERED);
+                    removed = true;
+                }
+            });
         }
     }
 
-    return entries;
+    return { entries, removed };
 }
 
-export function watchFeed(window, settings) {
+export function watchFeed(window, settings, { onOpen, onChange, onLeave } = {}) {
     const { document } = window;
     let shouldHide;
     let path;
     let feed;
+    let controls;
+    let ui;
     let loader;
+    let paused = false;
     const isCurrent = () => path === window.location.pathname && feed?.isConnected;
     const stopLoading = () => loader?.stop();
-    const ui = new UIHandler(document, stopLoading);
 
-    function releaseFeed() {
-        stopLoading();
-        loader = null;
-        feed?.querySelectorAll(`[${FILTERED}]`).forEach(entry => entry.removeAttribute(FILTERED));
-        feed = null;
+    function cards() {
+        return feed ? Array.from(feed.querySelectorAll(ACTIVITY)).filter(entry => inFeed(feed, entry)) : [];
     }
 
-    function update(records) {
-        if (feed && !isCurrent()) {
-            releaseFeed();
+    function stopFiltering() {
+        stopLoading();
+        ui?.dispose();
+        ui = null;
+        loader = null;
+        shouldHide = null;
+        feed?.querySelectorAll(`[${FILTERED}]`).forEach(entry => entry.removeAttribute(FILTERED));
+    }
+
+    function filter(entries) {
+        if (loader) {
+            // Removing a card breaks AniList's pending updates to that node.
+            for (const entry of entries) {
+                entry.toggleAttribute(FILTERED, shouldHide(entry));
+            }
+
+            loader.recordEntries(entries);
         }
+    }
 
-        if (path !== window.location.pathname) {
-            path = window.location.pathname;
-            const name = currentFeed(path);
-            const rules = name && effectiveRules(settings, name);
+    function configure() {
+        stopFiltering();
 
-            shouldHide = rules && createRuleFilter(rules);
-        }
-
-        if (!shouldHide) {
+        if (!feed) {
             return;
         }
 
-        let entries;
+        const rules = settings && effectiveRules(settings, currentFeed(path));
 
-        if (feed) {
-            entries = affectedEntries(feed, records);
-        } else {
-            feed = document.querySelector('.activity-feed');
+        controls?.update({ rules, paused });
 
-            if (!feed) {
-                return;
+        if (rules && !paused) {
+            shouldHide = createRuleFilter(rules);
+            ui = new UIHandler(document, stopLoading);
+            loader = new FeedLoader(feed, settings.targetLoadCount, ui, isCurrent);
+            filter(cards());
+        }
+    }
+
+    function releaseFeed() {
+        onLeave?.();
+        controls?.dispose();
+        controls = null;
+        stopFiltering();
+        feed = null;
+        paused = false;
+    }
+
+    function update(records) {
+        const nextPath = window.location.pathname;
+        const next = currentFeed(nextPath) ? document.querySelector('.activity-feed') : null;
+
+        if (path !== nextPath || feed !== next) {
+            if (feed || (path && path !== nextPath)) {
+                releaseFeed();
             }
 
-            loader = new FeedLoader(feed, settings.targetLoadCount, ui, isCurrent);
-            entries = feed.querySelectorAll(ACTIVITY);
+            path = nextPath;
+            feed = next;
+
+            if (feed && onOpen) {
+                controls = createFilterControls(document, {
+                    onOpen,
+                    onPause() {
+                        paused = !paused;
+                        configure();
+                    },
+                });
+                controls.mount(feed);
+            }
+
+            configure();
+            onChange?.();
+
+            return;
         }
 
-        // Removing a card breaks AniList’s pending updates to that node.
-        for (const entry of entries) {
-            entry.toggleAttribute(FILTERED, shouldHide(entry));
+        if (!feed) {
+            return;
         }
 
-        loader.recordEntries(entries);
+        controls?.mount(feed);
+        const { entries, removed } = changedCards(feed, records);
+
+        filter(entries);
+
+        if (entries.size || removed) {
+            onChange?.();
+        }
     }
 
     const observer = new window.MutationObserver(update);
 
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(document.body, {
+        childList: true,
+        characterData: true,
+        attributeFilter: ['src'],
+        subtree: true,
+    });
     const listeners = new window.AbortController();
     const { signal } = listeners;
 
@@ -103,10 +187,17 @@ export function watchFeed(window, settings) {
     window.addEventListener('pagehide', stopLoading, { signal });
     update([]);
 
-    return () => {
-        observer.disconnect();
-        listeners.abort();
-        releaseFeed();
-        ui.dispose();
+    return {
+        cards,
+        apply(verified) {
+            settings = verified;
+            paused = false;
+            configure();
+        },
+        dispose() {
+            observer.disconnect();
+            listeners.abort();
+            releaseFeed();
+        },
     };
 }

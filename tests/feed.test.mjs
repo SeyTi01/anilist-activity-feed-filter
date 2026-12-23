@@ -9,12 +9,12 @@ describe('Feed lifecycle', () => {
         try {
             const load = document.querySelector('.load-more');
             const card = feed.firstElementChild;
-            const stop = watchFeed(window, convertLegacy(settings({ remove: { unliked: true } }), '1.8.6').settings);
+            const first = watchFeed(window, convertLegacy(settings({ remove: { unliked: true } }), '1.8.6').settings);
 
             expect(window.getComputedStyle(card).display).to.equal('none');
             load.click();
             expect(document.querySelector('.cancel-button')).to.exist;
-            stop();
+            first.dispose();
             expect(card.hasAttribute('data-anilist-feed-filtered')).to.be.false;
             expect(document.querySelector('style, .cancel-button')).to.be.null;
             expect(clock.countTimers()).to.equal(0);
@@ -26,11 +26,11 @@ describe('Feed lifecycle', () => {
             expect(document.querySelector('[data-anilist-feed-filtered], .cancel-button')).to.be.null;
             expect(clock.countTimers()).to.equal(0);
 
-            const stopAgain = watchFeed(window, convertLegacy(settings({ remove: { images: true } }), '1.8.6').settings);
+            const second = watchFeed(window, convertLegacy(settings({ remove: { images: true } }), '1.8.6').settings);
 
             expect(window.getComputedStyle(card).display).to.equal('block');
             expect(window.getComputedStyle(feed.lastElementChild).display).to.equal('none');
-            stopAgain();
+            second.dispose();
         } finally {
             dispose();
         }

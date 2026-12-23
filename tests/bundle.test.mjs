@@ -30,8 +30,27 @@ describe('Bundled userscript', () => {
             await clock.tickAsync(200);
             expect(visibleCards()).to.have.length(1);
             expect(clicks).to.be.empty;
-            window.document.querySelector('button').click();
+            window.document.querySelector('.aff-open').click();
             expect(window.document.querySelector('.aff-notice').textContent).to.include('permissions');
+        } finally {
+            dispose();
+        }
+    });
+
+    it('does not register competing observers if two managers run the same bundle', async () => {
+        const { window, document, observers, clock, dispose } = createFeedDom({
+            runScripts: 'outside-only',
+            cards: '<h2 class="section-header">Recent activity</h2>' + activities.text,
+        });
+
+        try {
+            window.eval(script);
+            const count = observers.length;
+
+            window.eval(script);
+            expect(observers).to.have.length(count);
+            await clock.tickAsync(10);
+            expect(document.querySelectorAll('.aff-controls')).to.have.length(1);
         } finally {
             dispose();
         }

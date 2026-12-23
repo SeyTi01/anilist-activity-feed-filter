@@ -110,5 +110,30 @@ export function createFilterControls(document, { onOpen, onPause }) {
         open.title = active ? `${count} active ${count === 1 ? 'rule' : 'rules'}` : rules ? 'Temporarily paused' : 'Disabled on this feed';
     }
 
-    return { element: controls, update };
+    function mount(feed) {
+        const heading = feed.querySelector(':scope > .section-header')
+            || feed.parentElement.querySelector(':scope > .section-header');
+        const sibling = feed.previousElementSibling;
+
+        if (sibling !== controls && sibling?.matches('.aff-controls')) {
+            sibling.remove();
+        }
+
+        if (heading) {
+            if (controls.parentElement !== heading) {
+                heading.querySelector(':scope > .aff-controls')?.remove();
+                heading.append(controls);
+            }
+        } else if (sibling !== controls) {
+            feed.before(controls);
+        }
+    }
+
+    function dispose() {
+        open.onclick = null;
+        pause.onclick = null;
+        controls.remove();
+    }
+
+    return { element: controls, update, mount, dispose };
 }

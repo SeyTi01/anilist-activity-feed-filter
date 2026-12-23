@@ -2,21 +2,31 @@ import { openEditor } from './editor/editor.mjs';
 import editorStyles from './editor/editor.css';
 import { watchFeed } from './feed.mjs';
 import { currentFeed } from './routes.mjs';
-import { ACTIVITY } from './selectors.mjs';
 import { defaultSettings } from './settings.mjs';
 import { createStorage } from './storage.mjs';
 import { addStyles } from './ui.mjs';
 
 export function initializeApp(window, manager = {}) {
     const { document } = window;
+
+    // Two manager sandboxes can see the same page but cannot share a JS singleton.
+    if (document.querySelector('style[data-anilist-filter-editor]')) {
+        return () => {};
+    }
+
     const storage = createStorage(manager);
     const style = addStyles(document, editorStyles);
+
+    style.setAttribute('data-anilist-filter-editor', '');
     let active = storage.read().settings;
-    let release = active && watchFeed(window, active);
     let editor;
     let menu;
-    let fallback;
     let disposed = false;
+    const feed = watchFeed(window, active, {
+        onOpen: open,
+        onChange: () => editor?.refresh(),
+        onLeave: () => editor?.close(),
+    });
 
     function open() {
         if (editor || disposed) {
@@ -33,13 +43,12 @@ export function initializeApp(window, manager = {}) {
             settings: saved ?? active ?? defaultSettings(),
             previous,
             notice: message,
-            getCards: () => feedName ? document.querySelector('.activity-feed')?.querySelectorAll(ACTIVITY) ?? [] : [],
+            getCards: feed.cards,
             onApply(draft) {
                 const verified = storage.save(draft);
 
-                release?.();
                 active = verified;
-                release = watchFeed(window, active);
+                feed.apply(verified);
             },
             onClose() {
                 editor = null;
@@ -47,15 +56,12 @@ export function initializeApp(window, manager = {}) {
         });
     }
 
-    try {
-        menu = manager.registerMenuCommand('Activity filters…', open);
-    } catch {
-        // A disabled menu grant must not lock users out of the editor.
-        fallback = document.createElement('button');
-        fallback.type = 'button';
-        fallback.textContent = 'Activity filters';
-        fallback.onclick = open;
-        document.body.prepend(fallback);
+    if (manager.registerMenuCommand) {
+        try {
+            menu = manager.registerMenuCommand('Activity filters…', open);
+        } catch {
+            // The feed button remains available without the optional menu grant.
+        }
     }
 
     return () => {
@@ -65,9 +71,8 @@ export function initializeApp(window, manager = {}) {
 
         disposed = true;
         editor?.close();
-        release?.();
+        feed.dispose();
         style.remove();
-        fallback?.remove();
 
         if (menu != null && manager.unregisterMenuCommand) {
             manager.unregisterMenuCommand(menu);
