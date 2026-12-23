@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:">
+    <title>Activity filters · Interactive prototype</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="../src/styles.css">
+    <link rel="stylesheet" href="./editor.css">
+    <link rel="stylesheet" href="./demo.css">
+    <script type="module" src="./demo.mjs"></script>
+</head>
+<body>
+    <div class="demo-banner">
+        <strong>AniList &nbsp; / &nbsp; Activity filters</strong>
+        <span>Interactive prototype</span>
+    </div>
+    <main>
+        <h1>Preview filters on a sample feed</h1>
+        <p>Changes last until you reload. The sample cards stay in place and no pages are fetched.</p>
+        <div class="demo-options">
+            <label>Feed
+                <select id="demo-feed">
+                    <option value="social">Anime &amp; manga Social</option>
+                    <option value="home">Home</option>
+                    <option value="profile">User profiles</option>
+                    <option value="guestHome">Signed-out home</option>
+                </select>
+            </label>
+            <label>Loading prompt
+                <select id="demo-prompt">
+                    <option value="limit">Continue loading</option>
+                    <option value="cancel">Cancel</option>
+                    <option value="none">None</option>
+                </select>
+            </label>
+            <label><input id="demo-empty" type="checkbox"> Empty feed</label>
+            <label><input id="demo-dark" type="checkbox"> Dark theme</label>
+        </div>
+        <div class="demo-grid">
+            <div class="activity-feed-wrap">
+                <h2 class="section-header">Recent Activity</h2>
+                <div class="activity-feed"></div>
+            </div>
+            <aside>
+                <h2>Applied preview</h2>
+                <div class="demo-panel">
+                    <strong id="demo-count" role="status"></strong>
+                    <p id="demo-summary"></p>
+                </div>
+                <h2>Userscript menu</h2>
+                <div class="demo-panel">
+                    <button id="demo-menu" type="button">Activity filters…</button>
+                    <p>Open settings here or next to Recent Activity, even with every feed disabled.</p>
+                </div>
+            </aside>
+        </div>
+    </main>
+    <div class="anilist-feed-limit">
+        <span role="status">Search limit reached</span>
+        <button type="button">Continue loading</button>
+    </div>
+    <button class="anilist-feed-cancel" type="button" hidden>Cancel</button>
+</body>
+</html>
