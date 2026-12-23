@@ -1,9 +1,7 @@
 import { createRuleFilter } from '../filter.mjs';
-import { defaultSettings, effectiveRules, setFeedMode, validateSettings } from '../settings.mjs';
-import { elements, feedLabels, filtersIcon } from './controls.mjs';
+import { copySettings, defaultSettings, effectiveRules, setFeedMode, validateSettings } from '../settings.mjs';
+import { elements, feedLabels, filtersIcon, modes } from './controls.mjs';
 import { ruleSummary, rulesForm } from './rules.mjs';
-
-const modes = { default: 'Default', custom: 'Custom', disabled: 'Disabled' };
 
 function scopeText(settings, feedName) {
     if (settings.feeds[feedName]?.mode === 'disabled') {
@@ -73,7 +71,9 @@ export function openEditor({
     const cancel = button('Cancel', close, 'aff-cancel');
     const apply = button('Apply', save, 'aff-primary');
     const pages = { filters: 'Filters', preferences: 'Preferences' };
-    let draft = structuredClone(settings);
+    let draft = copySettings(settings);
+    let beforeImport;
+    let review;
     let currentPage;
     let disposeTransfer;
     let saving = false;
@@ -84,7 +84,7 @@ export function openEditor({
     }
 
     function previewCards() {
-        if (apply.disabled || closed) {
+        if (preview.hidden || closed) {
             return;
         }
 
@@ -112,7 +112,7 @@ export function openEditor({
             message = problem.message;
         }
 
-        apply.disabled = !!message;
+        apply.disabled = !!message || (currentPage === 'transfer' && !review);
         preview.hidden = !!message;
         showText(error, message);
 
@@ -133,7 +133,9 @@ export function openEditor({
         disposeTransfer?.();
         dialog.close?.();
         dialog.remove();
-        previousFocus?.focus();
+        const focus = previousFocus?.isConnected ? previousFocus : document.querySelector('.aff-open');
+
+        focus?.focus();
         onClose?.();
     }
 
@@ -147,7 +149,7 @@ export function openEditor({
 
         try {
             checkDraft(draft, currentRules());
-            await onApply(structuredClone(draft));
+            await onApply(copySettings(draft), !!review);
             close();
         } catch (problem) {
             saving = false;
@@ -163,6 +165,8 @@ export function openEditor({
     function resetDraft() {
         if (currentPage === 'preferences') {
             draft = defaultSettings();
+            review = null;
+            beforeImport = null;
         } else {
             Object.assign(currentRules(), defaultSettings().shared);
         }
@@ -256,12 +260,23 @@ export function openEditor({
         } else {
             disposeTransfer = renderTransfer({
                 container: body,
-                getDraft: () => structuredClone(draft),
-                replaceDraft(value) {
+                getDraft: () => copySettings(draft),
+                review,
+                replaceDraft(value, source = true) {
                     validateSettings(value);
-                    draft = structuredClone(value);
+                    beforeImport ??= draft;
+                    review = source;
+                    draft = copySettings(value);
                     refresh();
                 },
+                discardImport() {
+                    draft = beforeImport;
+                    beforeImport = null;
+                    review = null;
+                    showPage('transfer');
+                    tabs.querySelector('[aria-selected="true"]').focus();
+                },
+                close,
                 showPage(page) {
                     showPage(page);
                     tabs.querySelector('[aria-selected="true"]').focus();
@@ -334,7 +349,9 @@ export function openEditor({
 
         if (previous) {
             banner.append(button('Review previous settings', () => {
-                draft = structuredClone(previous);
+                draft = copySettings(previous);
+                review = null;
+                beforeImport = null;
                 banner.textContent = 'Previous settings loaded for review. Apply to restore or Cancel to keep your current settings.';
                 showPage('filters');
                 body.querySelector('input, select')?.focus();

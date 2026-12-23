@@ -4,6 +4,12 @@ import { routes } from './routes.mjs';
 export const schemaVersion = 1;
 export const feedNames = Object.keys(routes);
 
+// In Firefox content scripts structuredClone may return page-owned arrays.
+// JSON keeps these serializable preferences editable inside the manager sandbox.
+export function copySettings(value) {
+    return JSON.parse(JSON.stringify(value));
+}
+
 export function defaultSettings() {
     const feeds = {};
 
@@ -33,7 +39,7 @@ export function setFeedMode(settings, feedName, mode) {
     const feed = settings.feeds[feedName];
 
     if (mode === 'custom' && !feed.custom) {
-        feed.custom = structuredClone(settings.shared);
+        feed.custom = copySettings(settings.shared);
     }
 
     feed.mode = mode;
@@ -46,7 +52,9 @@ export function checkFields(value, path, names) {
 
     for (const key of Object.keys(value)) {
         if (!names.includes(key)) {
-            throw new Error(`Unsupported field ${path}.${key}. Check that this is an unmodified settings format.`);
+            const field = /^[a-z][a-z0-9_]{0,40}$/i.test(key) ? `${path}.${key}` : `in ${path}`;
+
+            throw new Error(`Unsupported field ${field}. Use the original fields or configure customized rules manually.`);
         }
     }
 
