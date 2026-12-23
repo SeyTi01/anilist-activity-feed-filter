@@ -51,6 +51,10 @@ function canonical(settings) {
     });
 }
 
+export function sameSettings(first, second) {
+    return canonical(first) === canonical(second);
+}
+
 export function createStorage({ getValue, setValue } = {}) {
     function read() {
         try {
@@ -133,8 +137,8 @@ export function createStorage({ getValue, setValue } = {}) {
     function restore(expected) {
         const { settings, previous, message } = read();
 
-        if (expected && canonical(settings) !== canonical(expected)) {
-            throw new Error('Settings changed since import. Reopen Filters to review the previous settings.');
+        if (expected && !sameSettings(settings, expected)) {
+            throw new Error('Settings changed since import. Open Import & export to review the previous settings.');
         }
 
         if (!previous) {

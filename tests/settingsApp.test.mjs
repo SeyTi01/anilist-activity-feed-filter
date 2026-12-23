@@ -114,6 +114,60 @@ describe('Applying manager preferences', () => {
         expect(dom.visibleCards()).to.have.length(1);
     });
 
+    it('keeps routine history out of the editor and compares the previous save only on request', async () => {
+        const first = defaultSettings();
+
+        first.targetLoadCount = 5;
+        first.shared.groups = [['uncommented']];
+        manager.storage.save(first);
+        manager.storage.save(defaultSettings());
+        const before = new Map(manager.values);
+
+        start();
+        manager.open();
+        expect(get('.aff-notice, .aff-restore')).to.be.null;
+        get('.aff-choices input').click();
+        get('#aff-tab-transfer').click();
+        get('.aff-restore').click();
+        expect(get('.aff-review').textContent).to.include('before your last saved change').and.to.include('No comments');
+        expect(get('.aff-compare').textContent).to.include('5').and.to.include('Saved · 2');
+        expect(dom.visibleCards()).to.have.length(1);
+        get('.aff-discard').click();
+        get('#aff-tab-filters').click();
+        expect(get('.aff-choices input').checked).to.be.true;
+        expect(manager.values).to.deep.equal(before);
+        get('#aff-tab-transfer').click();
+        get('.aff-restore').click();
+        get('.aff-actions .aff-primary').click();
+        await Promise.resolve();
+        expect(manager.storage.read().settings).to.deep.equal(first);
+        expect(manager.storage.read().previous).to.deep.equal(defaultSettings());
+        expect(get('.aff-banner')).to.be.null;
+        manager.open();
+        expect(get('.aff-notice, .aff-restore')).to.be.null;
+    });
+
+    it('lets the user dismiss a recovery notice and still find the copy under Import & export', () => {
+        manager.storage.save(defaultSettings());
+        manager.storage.save({ ...defaultSettings(), targetLoadCount: 4 });
+        manager.values.delete('activityFeedFilter.settings');
+        const before = new Map(manager.values);
+
+        start();
+        manager.open();
+        expect(get('.aff-notice').textContent).to.include('missing');
+        get('.aff-dismiss').click();
+        expect(get('.aff-notice')).to.be.null;
+        expect(dom.document.activeElement).to.equal(get('#aff-tab-filters'));
+        get('.aff-cancel').click();
+        manager.open();
+        expect(get('.aff-notice')).to.be.null;
+        get('#aff-tab-transfer').click();
+        get('.aff-restore').click();
+        expect(get('.aff-review').textContent).to.include('last working copy');
+        expect(manager.values).to.deep.equal(before);
+    });
+
     it('lets the user review a recovery copy before committing or cancelling it', async () => {
         const first = defaultSettings();
 
@@ -124,6 +178,9 @@ describe('Applying manager preferences', () => {
         start();
         manager.open();
         get('.aff-restore').click();
+        expect(get('.aff-notice')).to.be.null;
+        expect(get('.aff-review').textContent).to.include('No comments');
+        get('#aff-tab-filters').click();
         expect(get('.aff-choices input').checked).to.be.true;
         get('.aff-cancel').click();
         expect(dom.visibleCards()).to.have.length(1);
@@ -134,5 +191,9 @@ describe('Applying manager preferences', () => {
         await Promise.resolve();
         expect(manager.storage.read().settings).to.deep.equal(first);
         expect(dom.visibleCards()).to.be.empty;
+        manager.open();
+        expect(get('.aff-notice')).to.be.null;
+        get('#aff-tab-transfer').click();
+        expect(get('.aff-restore')).to.be.null;
     });
 });

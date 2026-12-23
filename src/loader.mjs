@@ -4,7 +4,7 @@ const MAX_AUTO_PAGES = 10;
 const PAGE_TIMEOUT_MS = 15000;
 const BATCH_DELAY_MS = 150;
 
-function findLoadTrigger(feed) {
+export function findLoadTrigger(feed) {
     const adjacent = feed.nextElementSibling;
     const scroller = feed.querySelector(':scope > .scroller')
         || (adjacent?.matches('.scroller') ? adjacent : null);
@@ -29,6 +29,7 @@ export class FeedLoader {
         this.batch = [];
         this.remainingPages = MAX_AUTO_PAGES;
         this.paused = false;
+        this.waitingForPage = false;
     }
 
     handleClick(target) {
@@ -42,7 +43,7 @@ export class FeedLoader {
         this.waitForPage();
     }
 
-    recordEntries(entries) {
+    recordEntries(entries, removed) {
         const previousSize = this.batch?.length;
 
         // AniList can replace all the cards while keeping the feed container.
@@ -59,24 +60,32 @@ export class FeedLoader {
             this.batch?.push(entry);
         }
 
-        if (this.paused) {
-            if (!findLoadTrigger(this.feed) || (entries.size && this.reachedTarget())) {
-                this.stop();
-            }
-        } else if (this.batch && this.batch.length > previousSize) {
+        if (this.paused && !findLoadTrigger(this.feed)) {
+            this.stop();
+        } else if (!this.paused && this.batch && this.batch.length > previousSize) {
+            this.waitingForPage = false;
             this.window.clearTimeout(this.timer);
             this.timer = this.window.setTimeout(() => this.continueLoading(), BATCH_DELAY_MS);
+        } else if ((this.paused || this.waitingForPage) && (entries.size || removed)) {
+            // A card can briefly match while AniList redraws it. Let any pending page settle first.
+            const visible = this.visibleCount();
+
+            if (this.paused && visible >= this.targetLoadCount) {
+                this.stop();
+            } else {
+                this.ui.update(visible, this.targetLoadCount);
+            }
         }
     }
 
-    waitForPage() {
-        this.ui.hideLimit();
-        this.ui.showCancelButton();
+    waitForPage(visible = 0) {
+        this.waitingForPage = true;
+        this.ui.show(visible, this.targetLoadCount);
         this.window.clearTimeout(this.timer);
         this.timer = this.window.setTimeout(() => this.stop(), PAGE_TIMEOUT_MS);
     }
 
-    reachedTarget() {
+    visibleCount() {
         let visible = 0;
 
         for (const entry of this.batch) {
@@ -85,15 +94,21 @@ export class FeedLoader {
             }
 
             if (visible >= this.targetLoadCount) {
-                return true;
+                break;
             }
         }
 
-        return false;
+        return visible;
     }
 
     continueLoading() {
-        if (!this.isCurrent() || this.reachedTarget()) {
+        if (!this.isCurrent()) {
+            return this.stop();
+        }
+
+        const visible = this.visibleCount();
+
+        if (visible >= this.targetLoadCount) {
             return this.stop();
         }
 
@@ -106,8 +121,7 @@ export class FeedLoader {
         if (!this.remainingPages) {
             this.timer = null;
             this.paused = true;
-            this.ui.hideCancelButton();
-            this.ui.showLimit(() => {
+            this.ui.show(visible, this.targetLoadCount, () => {
                 this.paused = false;
                 this.remainingPages = MAX_AUTO_PAGES;
                 this.continueLoading();
@@ -117,7 +131,7 @@ export class FeedLoader {
         }
 
         this.remainingPages--;
-        this.waitForPage();
+        this.waitForPage(visible);
 
         if (!trigger.matches(LOAD_MORE)) {
             // Between Load More buttons AniList waits for a scroll event.
@@ -140,7 +154,7 @@ export class FeedLoader {
         this.timer = null;
         this.batch = null;
         this.paused = false;
-        this.ui.hideLimit();
-        this.ui.hideCancelButton();
+        this.waitingForPage = false;
+        this.ui.hide();
     }
 }

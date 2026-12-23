@@ -42,8 +42,8 @@ describe('initializeApp', () => {
         return document.querySelector('.anilist-feed-limit button');
     }
 
-    function cancelDisplay() {
-        return dom.window.getComputedStyle(document.querySelector('.cancel-button')).display;
+    function cancelButton() {
+        return document.querySelector('.anilist-feed-cancel');
     }
 
     afterEach(() => dom.dispose());
@@ -178,7 +178,7 @@ describe('initializeApp', () => {
         expect(clicks).to.have.length(1);
         expect(scrolls).to.equal(0);
         clock.tick(15000);
-        expect(cancelDisplay()).to.equal('none');
+        expect(cancelButton()).to.be.null;
         await append(unliked);
         clock.tick(200);
         expect(clicks).to.have.length(1);
@@ -194,7 +194,56 @@ describe('initializeApp', () => {
 
         expect(visibleCards()).to.have.length(1);
         expect(clicks).to.have.length(1);
-        expect(cancelDisplay()).to.equal('block');
+        expect(cancelButton()).to.exist;
+    });
+
+    it('lets new cards finish rendering before treating a temporary match as the end of the search', async () => {
+        start({ remove: { images: true }, cards: activities.text + textActivity('') });
+        const markdown = feed.lastElementChild.querySelector('.markdown');
+
+        markdown.textContent = 'Loading image';
+        await flush();
+        markdown.innerHTML = image;
+        await flush();
+        clock.tick(200);
+        expect(clicks).to.have.length(1);
+        expect(document.querySelector('.aff-loading').textContent).to.include('1 of 2 found');
+    });
+
+    it('keeps the pending batch when a card temporarily matches during a page request', async () => {
+        start({ remove: { images: true }, cards: activities.text + activities.images });
+        clock.tick(200);
+        const markdown = feed.lastElementChild.querySelector('.markdown');
+
+        markdown.textContent = 'Loading image';
+        await flush();
+        markdown.innerHTML = image;
+        await flush();
+        await append(activities.images);
+        clock.tick(200);
+        expect(clicks).to.have.length(2);
+        expect(document.querySelector('.aff-loading').textContent).to.include('1 of 2 found');
+        await append(activities.text);
+        clock.tick(200);
+        expect(clicks).to.have.length(2);
+        expect(cancelButton()).to.be.null;
+    });
+
+    it('updates search progress when existing batch cards change or disappear without counting another page', async () => {
+        start({ remove: { images: true }, cards: activities.images + activities.images });
+        clock.tick(200);
+        const status = document.querySelector('.aff-loading [role="status"]');
+
+        expect(status.textContent).to.include('0 of 2 found');
+        feed.firstElementChild.querySelector('.markdown').textContent = 'Discussion';
+        await flush();
+        expect(status.textContent).to.include('1 of 2 found');
+        feed.firstElementChild.remove();
+        await flush();
+        expect(status.textContent).to.include('0 of 2 found');
+        clock.tick(200);
+        expect(clicks).to.have.length(1);
+        expect(clock.countTimers()).to.equal(1);
     });
 
     it('uses the adjacent guest scroller and counts unique cards across clicks and scrolls', async () => {
@@ -211,7 +260,7 @@ describe('initializeApp', () => {
         await append(liked);
         clock.tick(200);
         expect(clicks).to.have.length(1);
-        expect(cancelDisplay()).to.equal('none');
+        expect(cancelButton()).to.be.null;
         expect(clock.countTimers()).to.equal(0);
     });
 
@@ -219,7 +268,7 @@ describe('initializeApp', () => {
         start({ route: '/anime/1/Cowboy-Bebop/social', cards: unliked + scroller, after: '<aside>' + scroller + '</aside>' });
         clock.tick(200);
         expect(clicks).to.deep.equal([feed.querySelector('.load-more')]);
-        document.querySelector('.cancel-button').click();
+        cancelButton().click();
         document.querySelector('aside .load-more').click();
         await append(unliked);
         clock.tick(200);
@@ -233,7 +282,7 @@ describe('initializeApp', () => {
         const load = document.querySelector('.load-more');
 
         load.click();
-        const cancel = document.querySelector('.cancel-button');
+        const cancel = cancelButton();
 
         cancel.click();
         await append(unliked);
@@ -241,8 +290,9 @@ describe('initializeApp', () => {
         expect(visibleCards()).to.have.length(2);
         expect(clicks).to.have.length(1);
         load.click();
-        expect(document.querySelectorAll('.cancel-button')).to.have.length(1);
-        expect(cancelDisplay()).to.equal('block');
+        expect(document.querySelectorAll('.aff-loading')).to.have.length(1);
+        expect(cancelButton()).to.exist;
+        cancel.click();
         await append(unliked);
         clock.tick(200);
         expect(clicks).to.have.length(3);
@@ -251,7 +301,7 @@ describe('initializeApp', () => {
     it('does not restart a cancelled load when the first card arrives late', async () => {
         start();
         document.querySelector('.load-more').click();
-        document.querySelector('.cancel-button').click();
+        cancelButton().click();
         await append(unliked);
         clock.tick(200);
         expect(visibleCards()).to.be.empty;
@@ -308,14 +358,17 @@ describe('initializeApp', () => {
         expect(scrolls).to.equal(10);
         expect(document.querySelector('.anilist-feed-limit').textContent).to.include('Search limit reached');
         expect(continueButton().textContent).to.equal('Continue loading');
-        expect(cancelDisplay()).to.equal('none');
+        expect(cancelButton()).to.be.null;
+        expect(document.querySelector('.aff-loading').textContent).to.include('1 of 2 found');
         expect(clock.countTimers()).to.equal(0);
 
+        continueButton().focus();
         continueButton().click();
         expect(continueButton()).to.be.null;
         expect(scrolls).to.equal(11);
         expect(clicks).to.be.empty;
-        expect(cancelDisplay()).to.equal('block');
+        expect(document.activeElement).to.equal(cancelButton());
+        expect(document.querySelector('.aff-loading').textContent).to.include('1 of 2 found');
         await append(activities.text + activities.uncommented);
         clock.tick(200);
         expect(visibleCards()).to.deep.equal([first, feed.lastElementChild.previousElementSibling]);
@@ -339,7 +392,7 @@ describe('initializeApp', () => {
         expect(clock.countTimers()).to.equal(0);
         continueButton().click();
         expect(clicks).to.have.length(21);
-        document.querySelector('.cancel-button').click();
+        cancelButton().click();
         await append(unliked);
         clock.tick(200);
         expect(clicks).to.have.length(21);
@@ -352,7 +405,7 @@ describe('initializeApp', () => {
         await loadTenPages(unliked);
         continueButton().click();
         clock.tick(15000);
-        expect(cancelDisplay()).to.equal('none');
+        expect(cancelButton()).to.be.null;
         await append(unliked);
         clock.tick(200);
         expect(continueButton()).to.be.null;

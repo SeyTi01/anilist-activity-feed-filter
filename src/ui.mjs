@@ -1,4 +1,4 @@
-import styles from './styles.css';
+import { elements } from './editor/controls.mjs';
 
 export function addStyles(document, css) {
     const style = document.createElement('style');
@@ -9,62 +9,57 @@ export function addStyles(document, css) {
     return style;
 }
 
-export class UIHandler {
-    constructor(document, onCancel) {
-        this.document = document;
-        this.onCancel = onCancel;
-        this.style = addStyles(document, styles);
-    }
+export function createLoadingPrompt(document, onCancel) {
+    const { element, button } = elements(document);
+    const title = element('strong', '');
+    const progress = element('span', '');
+    const status = element('div', '', title, progress);
+    const panel = element('div', 'aff-loading', status);
+    let action;
 
-    showCancelButton() {
-        if (!this.cancelButton) {
-            const button = this.document.createElement('button');
+    status.setAttribute('role', 'status');
 
-            button.type = 'button';
-            button.className = 'cancel-button anilist-feed-cancel';
-            button.textContent = 'Cancel';
-            button.addEventListener('click', this.onCancel);
-            this.document.body.appendChild(button);
-            this.cancelButton = button;
-        }
+    function update(visible, target) {
+        const text = `${visible} of ${target} found`;
 
-        this.cancelButton.hidden = false;
-    }
-
-    hideCancelButton() {
-        if (this.cancelButton) {
-            this.cancelButton.hidden = true;
+        if (progress.textContent !== text) {
+            progress.textContent = text;
         }
     }
 
-    showLimit(onContinue) {
-        const prompt = this.document.createElement('div');
-        const message = this.document.createElement('span');
-        const button = this.document.createElement('button');
+    function hide() {
+        panel.remove();
 
-        prompt.className = 'anilist-feed-limit';
-        message.setAttribute('role', 'status');
-        message.textContent = 'Search limit reached';
-        button.type = 'button';
-        button.textContent = 'Continue loading';
-        button.onclick = onContinue;
-        prompt.append(message, button);
-        this.document.body.appendChild(prompt);
-        this.limit = prompt;
-    }
-
-    hideLimit() {
-        if (this.limit) {
-            this.limit.querySelector('button').onclick = null;
-            this.limit.remove();
-            this.limit = null;
+        if (action) {
+            action.onclick = null;
+            action.remove();
+            action = null;
         }
     }
 
-    dispose() {
-        this.hideLimit();
-        this.style.remove();
-        this.cancelButton?.removeEventListener('click', this.onCancel);
-        this.cancelButton?.remove();
+    function show(visible, target, onContinue) {
+        update(visible, target);
+
+        if (action && !onContinue && !panel.classList.contains('anilist-feed-limit')) {
+            return;
+        }
+
+        const focused = action && document.activeElement === action;
+
+        hide();
+        panel.classList.toggle('anilist-feed-limit', !!onContinue);
+        title.textContent = onContinue ? 'Search limit reached' : 'Searching feed';
+        action = onContinue
+            ? button('Continue loading', onContinue)
+            : button('Cancel', onCancel, 'anilist-feed-cancel', 'Cancel automatic loading');
+
+        panel.append(action);
+        document.body.append(panel);
+
+        if (focused) {
+            action.focus();
+        }
     }
+
+    return { show, update, hide };
 }

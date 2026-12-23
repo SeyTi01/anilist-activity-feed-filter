@@ -5,7 +5,7 @@ import { renderTransfer } from './editor/transfer.mjs';
 import { watchFeed } from './feed.mjs';
 import { currentFeed } from './routes.mjs';
 import { defaultSettings } from './settings.mjs';
-import { createStorage } from './storage.mjs';
+import { createStorage, sameSettings } from './storage.mjs';
 import { addStyles } from './ui.mjs';
 
 export function initializeApp(window, manager = {}) {
@@ -25,12 +25,13 @@ export function initializeApp(window, manager = {}) {
     let active = initial.settings;
     let editor;
     let menu;
+    let dismissedNotice;
     let disposed = false;
 
     style.setAttribute('data-anilist-filter-editor', '');
     banner.setAttribute('role', 'status');
 
-    if (initial.status === 'empty') {
+    if (initial.status === 'empty' && !initial.previous) {
         banner.append(
             element('strong', '', 'Set up activity filters'),
             button('Configure', () => open(), 'aff-configure'),
@@ -67,7 +68,9 @@ export function initializeApp(window, manager = {}) {
             return;
         }
 
-        const { settings: saved, previous, message } = storage.read();
+        const { settings: saved, previous, message, status } = storage.read();
+        const recoverable = previous && status !== 'future' && !sameSettings(previous, saved);
+        const notice = message || (recoverable && !saved ? 'Your current settings are missing. A recovery copy is available.' : '');
         const feedName = currentFeed(window.location.pathname);
 
         editor = openEditor({
@@ -76,16 +79,21 @@ export function initializeApp(window, manager = {}) {
             settings: saved ?? active ?? defaultSettings(),
             initialPage,
             renderTransfer: options => renderTransfer(options, saved),
-            previous,
-            notice: message,
+            previous: recoverable ? previous : null,
+            notice: notice === dismissedNotice ? '' : notice,
+            onDismissNotice() {
+                dismissedNotice = notice;
+            },
             getCards: feed.cards,
+            canLoadMore: feed.canLoadMore,
             onApply(draft, imported) {
                 const before = imported && storage.read().settings;
                 const verified = storage.save(draft);
 
+                dismissedNotice = null;
                 dismiss();
 
-                if (before && JSON.stringify(verified) !== JSON.stringify(before)) {
+                if (before && !sameSettings(verified, before)) {
                     banner.append(
                         element('strong', '', 'Settings imported'),
                         button('Undo', undo, 'aff-undo'),

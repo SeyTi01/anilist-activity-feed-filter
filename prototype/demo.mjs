@@ -4,14 +4,18 @@ import { listActivity, textActivity, youtube } from '../tests/fixtures/activitie
 import { createFilterControls, elements } from '../src/editor/controls.mjs';
 import { openEditor } from '../src/editor/editor.mjs';
 import { ruleSummary } from '../src/editor/rules.mjs';
+import { createLoadingPrompt } from '../src/ui.mjs';
 
 const route = document.querySelector('#demo-feed');
 const feed = document.querySelector('.activity-feed');
 const prompt = document.querySelector('#demo-prompt');
 const empty = document.querySelector('#demo-empty');
 const dark = document.querySelector('#demo-dark');
-const limit = document.querySelector('.anilist-feed-limit');
-const cancel = document.querySelector('.anilist-feed-cancel');
+const loading = createLoadingPrompt(document, () => {
+    prompt.value = 'none';
+    updatePrompt();
+});
+
 const controls = createFilterControls(document, {
     onOpen: open,
     onPause() {
@@ -111,18 +115,30 @@ function open() {
         settings: applied,
         feedName: route.value,
         getCards,
+        canLoadMore: () => true,
         onApply(value) {
             applied = value;
             paused = false;
             update();
+            updatePrompt();
         },
         renderTransfer: sampleTransfer,
     });
 }
 
 function updatePrompt() {
-    limit.hidden = prompt.value !== 'limit';
-    cancel.hidden = prompt.value !== 'cancel';
+    if (prompt.value === 'none') {
+        loading.hide();
+
+        return;
+    }
+
+    const resume = () => {
+        prompt.value = 'cancel';
+        updatePrompt();
+    };
+
+    loading.show(0, applied.targetLoadCount, prompt.value === 'limit' ? resume : null);
 }
 
 document.querySelector('.section-header').append(controls.element);
@@ -136,16 +152,6 @@ route.onchange = () => {
 dark.onchange = () => document.body.classList.toggle('site-theme-dark', dark.checked);
 empty.onchange = drawCards;
 prompt.onchange = updatePrompt;
-
-limit.querySelector('button').onclick = () => {
-    prompt.value = 'cancel';
-    updatePrompt();
-};
-
-cancel.onclick = () => {
-    prompt.value = 'none';
-    updatePrompt();
-};
 
 drawCards();
 updatePrompt();

@@ -41,35 +41,61 @@ export function rulesForm(document, rules, refresh) {
     const choices = element('div', 'aff-choices');
     const combinations = element('div', 'aff-groups');
     const keywords = element('div', 'aff-groups');
-    const addGroup = button('+ Add AND group', () => {
+    const addGroup = button('+ Add group', () => {
         rules.groups.push(['', '']);
         drawGroups();
         combinations.lastElementChild.querySelector('select').focus();
     }, 'aff-link');
 
-    const addPhrase = button('+ Add phrase', addKeyword, 'aff-link');
+    const addPhrase = button('+ Add phrase', addKeyword, 'aff-link aff-add-phrase');
     const caseSensitive = check('Match case', rules.caseSensitive, (checked) => {
         rules.caseSensitive = checked;
         refresh();
     });
 
+    const keywordSection = section('Keywords', addPhrase, element('div', '', keywords, caseSensitive));
     let keywordChoice;
 
     function addKeyword() {
-        if (!rules.keywords.length && !rules.groups.some(group => group.includes('containsStrings'))) {
-            rules.groups.push(['containsStrings']);
-            keywordChoice.checked = true;
-        }
-
         rules.keywords.push(['']);
         drawPhrases();
+        refresh();
         keywords.lastElementChild.querySelector('input').focus();
+    }
+
+    function syncKeywords() {
+        const active = rules.groups.some(group => group.includes('containsStrings'));
+
+        if (active && !rules.keywords.length) {
+            rules.keywords.push(['']);
+        } else if (active === form.contains(keywordSection)) {
+            return;
+        }
+
+        if (active) {
+            drawPhrases();
+            form.append(keywordSection);
+        } else {
+            // Keep entered phrases for reuse without letting hidden placeholders block Apply.
+            rules.keywords = rules.keywords.map(group => group.filter(Boolean)).filter(group => group.length);
+            keywordSection.remove();
+        }
     }
 
     function section(title, action, content) {
         const heading = element('div', 'aff-row', element('h3', '', title), action);
 
         return element('section', '', heading, content);
+    }
+
+    function appendAlternative(container, row) {
+        const alternative = element('div', '', row);
+
+        if (container.childElementCount) {
+            alternative.prepend(element('div', 'aff-or', 'OR'));
+        }
+
+        container.append(alternative);
     }
 
     function chooseMode(mode, label) {
@@ -91,14 +117,16 @@ export function rulesForm(document, rules, refresh) {
     function standalone(name, checked) {
         if (checked) {
             rules.groups.push([name]);
-
-            if (name === 'containsStrings' && !rules.keywords.length) {
-                addKeyword();
-
-                return;
-            }
         } else {
             rules.groups = rules.groups.filter(group => group.length !== 1 || group[0] !== name);
+        }
+
+        if (name === 'containsStrings') {
+            syncKeywords();
+
+            if (checked) {
+                keywords.querySelector('input')?.focus();
+            }
         }
 
         refresh();
@@ -137,6 +165,7 @@ export function rulesForm(document, rules, refresh) {
                     const field = select(`Group ${number}, condition ${index + 1}`, condition, { '': 'Choose…', ...labels }, (name) => {
                         group[index] = name;
                         updateOptions(row, group);
+                        syncKeywords();
                         refresh();
                     });
 
@@ -168,10 +197,10 @@ export function rulesForm(document, rules, refresh) {
 
             updateOptions(row, group);
             row.append(remove);
-            combinations.append(row);
+            appendAlternative(combinations, row);
         }
 
-        addGroup.textContent = combinations.childElementCount ? '+ Add OR group' : '+ Add AND group';
+        syncKeywords();
 
         if (form.isConnected) {
             refresh();
@@ -208,6 +237,7 @@ export function rulesForm(document, rules, refresh) {
                     field.append(button('×', () => {
                         group.splice(term, 1);
                         drawPhrases();
+                        refresh();
                         keywords.children[index].querySelector('input').focus();
                     }, 'aff-remove', `Remove term ${term + 1} in keyword ${number}`));
                 }
@@ -218,6 +248,7 @@ export function rulesForm(document, rules, refresh) {
             const addTerm = button('+ AND', () => {
                 group.push('');
                 drawPhrases();
+                refresh();
                 keywords.children[index].querySelectorAll('input')[group.length - 1].focus();
             }, 'aff-link', `Add required term to keyword ${number}`);
 
@@ -227,22 +258,21 @@ export function rulesForm(document, rules, refresh) {
                 if (!rules.keywords.length) {
                     standalone('containsStrings', false);
                     keywordChoice.checked = false;
+                    (keywordSection.isConnected ? keywords.querySelector('input') : keywordChoice).focus();
+
+                    return;
                 }
 
                 drawPhrases();
+                refresh();
                 addPhrase.focus();
             }, 'aff-remove', `Remove keyword ${number}`);
 
             row.append(addTerm, remove);
-            keywords.append(row);
+            appendAlternative(keywords, row);
         }
 
         caseSensitive.hidden = !rules.keywords.length;
-        addPhrase.textContent = rules.keywords.length ? '+ Add OR phrase' : '+ Add phrase';
-
-        if (form.isConnected) {
-            refresh();
-        }
     }
 
     for (const [name, label] of Object.entries(labels)) {
@@ -262,11 +292,9 @@ export function rulesForm(document, rules, refresh) {
         mode,
         section('Standalone rules', element('span', 'aff-hint', 'Match any'), choices),
         section('Combinations', addGroup, combinations),
-        section('Keywords', addPhrase, element('div', '', keywords, caseSensitive)),
     );
 
     drawGroups();
-    drawPhrases();
 
     return form;
 }
