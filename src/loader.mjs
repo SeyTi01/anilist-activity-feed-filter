@@ -67,10 +67,10 @@ export class FeedLoader {
             this.window.clearTimeout(this.timer);
             this.timer = this.window.setTimeout(() => this.continueLoading(), BATCH_DELAY_MS);
         } else if ((this.paused || this.waitingForPage) && (entries.size || removed)) {
-            // Reflect edits without ending the settling delay for a newly arrived page.
+            // A card can briefly match while AniList redraws it. Let any pending page settle first.
             const visible = this.visibleCount();
 
-            if (visible >= this.targetLoadCount) {
+            if (this.paused && visible >= this.targetLoadCount) {
                 this.stop();
             } else {
                 this.ui.update(visible, this.targetLoadCount);

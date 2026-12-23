@@ -240,6 +240,27 @@ describe('In-feed filter editor', () => {
         expect(get(field)).to.be.null;
     });
 
+    it('focuses one empty keyword after removing the last phrase required by a combination', async () => {
+        const initial = defaultSettings();
+
+        initial.shared.groups = [['text', 'containsStrings']];
+        initial.shared.keywords = [['Text']];
+        dom = createEditorDom({ initial });
+        const { open, get, all, change, apply, manager, document } = dom;
+        const field = '[aria-label="Keyword 1, term 1"]';
+
+        open();
+        get('[aria-label="Remove keyword 1"]').click();
+        expect(get('.aff-error').textContent).to.be.empty;
+        get('#aff-tab-preferences').click();
+        await apply();
+        expect(document.activeElement).to.equal(get(field));
+        expect(all('.aff-group input')).to.have.length(1);
+        change(field, 'New phrase');
+        await apply();
+        expect(manager.storage.read().settings.shared.keywords).to.deep.equal([['New phrase']]);
+    });
+
     it('edits phrases, case, required terms and alternatives without interpreting punctuation', async () => {
         dom = createEditorDom({ cards: textActivity('Hello, world! 日') + textActivity('Hello, world!') + textActivity('αβ') });
         const { open, get, all, check, change, apply, manager } = dom;

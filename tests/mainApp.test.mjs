@@ -210,6 +210,25 @@ describe('initializeApp', () => {
         expect(document.querySelector('.aff-loading').textContent).to.include('1 of 2 found');
     });
 
+    it('keeps the pending batch when a card temporarily matches during a page request', async () => {
+        start({ remove: { images: true }, cards: activities.text + activities.images });
+        clock.tick(200);
+        const markdown = feed.lastElementChild.querySelector('.markdown');
+
+        markdown.textContent = 'Loading image';
+        await flush();
+        markdown.innerHTML = image;
+        await flush();
+        await append(activities.images);
+        clock.tick(200);
+        expect(clicks).to.have.length(2);
+        expect(document.querySelector('.aff-loading').textContent).to.include('1 of 2 found');
+        await append(activities.text);
+        clock.tick(200);
+        expect(clicks).to.have.length(2);
+        expect(cancelButton()).to.be.null;
+    });
+
     it('updates search progress when existing batch cards change or disappear without counting another page', async () => {
         start({ remove: { images: true }, cards: activities.images + activities.images });
         clock.tick(200);

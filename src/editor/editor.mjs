@@ -28,10 +28,6 @@ function draftProblem(settings, rules) {
         return { page: 'filters', field: '.aff-group input', message: 'Enter each keyword or remove the empty field.' };
     }
 
-    if (rules?.groups.some(group => group.includes('containsStrings')) && !rules.keywords.length) {
-        return { page: 'filters', field: '.aff-add-phrase', message: 'Add a keyword phrase or remove Keywords from your rules.' };
-    }
-
     if (!Number.isSafeInteger(settings.targetLoadCount) || settings.targetLoadCount < 1) {
         return { page: 'preferences', field: 'input[type="number"]', message: 'Enter a minimum of 1 or more in whole numbers.' };
     }
@@ -273,7 +269,7 @@ export function openEditor({
         body.replaceChildren();
         body.scrollTop = 0;
         body.setAttribute('aria-labelledby', `aff-tab-${name}`);
-        banner.querySelector('.aff-restore')?.toggleAttribute('hidden', name === 'transfer');
+        banner.querySelector('.aff-restore')?.toggleAttribute('hidden', name === 'transfer' || !!review);
 
         for (const tab of tabs.children) {
             const selected = tab.id === `aff-tab-${name}`;

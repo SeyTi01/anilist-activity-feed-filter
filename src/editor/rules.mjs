@@ -66,15 +66,13 @@ export function rulesForm(document, rules, refresh) {
     function syncKeywords() {
         const active = rules.groups.some(group => group.includes('containsStrings'));
 
-        if (active === form.contains(keywordSection)) {
+        if (active && !rules.keywords.length) {
+            rules.keywords.push(['']);
+        } else if (active === form.contains(keywordSection)) {
             return;
         }
 
         if (active) {
-            if (!rules.keywords.length) {
-                rules.keywords.push(['']);
-            }
-
             drawPhrases();
             form.append(keywordSection);
         } else {
@@ -256,16 +254,18 @@ export function rulesForm(document, rules, refresh) {
 
             const remove = button('×', () => {
                 rules.keywords.splice(index, 1);
-                drawPhrases();
 
                 if (!rules.keywords.length) {
                     standalone('containsStrings', false);
                     keywordChoice.checked = false;
-                } else {
-                    refresh();
+                    (keywordSection.isConnected ? keywords.querySelector('input') : keywordChoice).focus();
+
+                    return;
                 }
 
-                (keywordSection.isConnected ? addPhrase : keywordChoice).focus();
+                drawPhrases();
+                refresh();
+                addPhrase.focus();
             }, 'aff-remove', `Remove keyword ${number}`);
 
             row.append(addTerm, remove);

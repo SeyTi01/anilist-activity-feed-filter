@@ -109,6 +109,29 @@ describe('Setup, import review and recovery', () => {
         expect(visibleCards()).to.have.length(3);
     });
 
+    it('keeps recovery from replacing an import review while editing its draft', async () => {
+        const manager = createManager(defaultSettings());
+
+        manager.storage.save({ ...defaultSettings(), targetLoadCount: 5 });
+        manager.values.set('activityFeedFilter.settings', 'broken');
+        dom = createEditorDom({ manager });
+        const { open, get, change } = dom;
+
+        open();
+        expect(get('.aff-notice .aff-restore').hidden).to.be.false;
+        get('#aff-tab-transfer').click();
+        await chooseFile(dom, exportPreferences(defaultSettings()), 'backup.json');
+        get('#aff-tab-preferences').click();
+        change('input[type="number"]', '17');
+        expect(get('.aff-notice .aff-restore').hidden).to.be.true;
+        get('#aff-tab-transfer').click();
+        expect(get('.aff-review').textContent).to.include('17');
+        get('.aff-discard').click();
+        get('#aff-tab-filters').click();
+        expect(get('.aff-notice .aff-restore').hidden).to.be.false;
+        expect(manager.storage.read().status).to.equal('damaged');
+    });
+
     it('commits only a verified import, retries a failed save and offers Undo on replacement', async () => {
         const initial = defaultSettings();
         const manager = createManager(initial);
