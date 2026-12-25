@@ -1,8 +1,21 @@
 const VIDEO = 'video, lite-youtube, span.youtube';
 
+function gifSource(image) {
+    const source = image.currentSrc || image.src;
+
+    if (/^data:/i.test(source)) {
+        return /^data:image\/gif[;,]/i.test(source);
+    }
+
+    const [path, query] = source.split('#', 1)[0].split('?', 2);
+    const format = query && new URLSearchParams(query).get('format');
+
+    return format ? /^gif$/i.test(format) : /\.gif$/i.test(path);
+}
+
 function hasImage(node, isGif) {
     for (const image of node.querySelectorAll('img')) {
-        if (/\.gif(?:[?#]|$)/i.test(image.src) === isGif) {
+        if (gifSource(image) === isGif) {
             return true;
         }
     }

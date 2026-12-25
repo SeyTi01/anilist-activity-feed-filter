@@ -66,6 +66,7 @@ describe('Versioned settings', () => {
         [{ caseSensitive: 1 }, /shared.caseSensitive/],
         [{ keywords: ['flat'] }, /keywords\[0\]/],
         [{ keywords: [['']] }, /keywords\[0\]/],
+        [{ keywords: [['word', ' \t\u3000\n']] }, /keywords\[0\].*whitespace/],
         [{ keywords: [[]] }, /keywords\[0\]/],
         [{ groups: [[]] }, /groups\[0\]/],
         [{ groups: [['unknown']] }, /unknown condition/],

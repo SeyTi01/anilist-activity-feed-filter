@@ -1,10 +1,140 @@
 import { expect } from 'chai';
 import { convertLegacy, createRuleFilter } from '../src/index.mjs';
-import { activities, createFeedDom, image, video, textActivity, settings } from './fixtures/index.mjs';
+import { activities, createEditorDom, createFeedDom, image, listActivity, video, textActivity, settings } from './fixtures/index.mjs';
 
 function createFilter(config) {
     return createRuleFilter(convertLegacy(config, '1.8.6').settings.shared);
 }
+
+describe('Activity content in the preview and applied filters', () => {
+    let dom;
+
+    afterEach(() => dom.dispose());
+
+    it('matches a list status and title even when hidden, ignoring authors, menus, timestamps and counts', async () => {
+        const initial = convertLegacy(settings({ remove: { containsStrings: ['planning'] } }), '1.8.5').settings;
+
+        dom = createEditorDom({ initial, cards: listActivity('Cowboy Bebop', { likes: 123 }), after: '' });
+        const { open, get, change, check, apply, visibleCards, flush, document } = dom;
+        const field = '[aria-label="Keyword 1, term 1"]';
+        const status = get('.status');
+
+        status.firstChild.data = 'Plans to watch\n\t';
+        status.insertAdjacentHTML('afterend', '<div class="entry-dropdown el-dropdown"><ul class="el-dropdown-menu" hidden><li>Set as Planning</li></ul></div>');
+        await flush();
+        open();
+
+        for (const phrase of ['planning', 'Example', 'minute ago', '123']) {
+            change(field, phrase);
+            expect(get('.aff-count').textContent, phrase).to.include('1 of 1');
+        }
+
+        change(field, 'planning');
+        check('Only show matching');
+        await apply();
+        expect(visibleCards()).to.be.empty;
+        document.body.append(get('.el-dropdown-menu'));
+        await flush();
+        expect(visibleCards()).to.be.empty;
+        open();
+        change(field, 'plans to watch Cowboy Bebop');
+        expect(get('.aff-count').textContent).to.include('1 of 1');
+        check('Match case');
+        expect(get('.aff-count').textContent).to.include('0 of 1');
+        change(field, 'Plans to watch Cowboy Bebop');
+        await apply();
+        expect(visibleCards()).to.have.length(1);
+    });
+
+    it('preserves word boundaries across paragraphs and line breaks and keeps inline formatting within words', () => {
+        const body = '<p>Star</p><p>mo<a>on</a><br>over <strong>the</strong> sky</p><button>Play video</button>';
+
+        dom = createFeedDom({ cards: textActivity(body) + textActivity(body, { message: true }) });
+
+        for (const wrapper of dom.feed.querySelectorAll('.activity-markdown')) {
+            wrapper.insertAdjacentHTML('beforeend', '<a>Show more</a>');
+        }
+
+        for (const [phrase, matches] of [
+            ['Star\nmoon over the sky', true],
+            [' moon ', true],
+            ['Starmoon', false],
+            [' Star ', false],
+            ['Play video', false],
+            ['Show more', false],
+        ]) {
+            const hide = createFilter(settings({ remove: { containsStrings: [phrase] } }));
+
+            for (const card of dom.feed.children) {
+                expect(hide(card), phrase).to.equal(matches);
+            }
+        }
+    });
+
+    it('matches equivalent Unicode spellings in both directions without changing the saved spelling, accents or case preference', () => {
+        dom = createFeedDom({ cards: listActivity('ポケモン Pokémon') + textActivity('ホ\u309Aケモン Poke\u0301mon') });
+
+        for (const [phrase, sensitive, matches] of [
+            ['ポケモン', true, true],
+            ['ホ\u309Aケモン', true, true],
+            ['Pokémon', true, true],
+            ['Poke\u0301mon', true, true],
+            ['POKE\u0301MON', false, true],
+            ['POKÉMON', true, false],
+            ['Pokemon', false, false],
+        ]) {
+            const source = settings({ remove: { containsStrings: [phrase] }, options: { caseSensitive: sensitive } });
+            const { shared } = convertLegacy(source, '1.8.5').settings;
+            const hide = createRuleFilter(shared);
+
+            for (const card of dom.feed.children) {
+                expect(hide(card), phrase).to.equal(matches);
+            }
+
+            expect(shared.keywords).to.deep.equal([[phrase]]);
+        }
+    });
+
+    it('uses the image path, explicit format or inline media type to distinguish GIFs from stills', () => {
+        const sources = [
+            ['/dance.GIF?size=1', true],
+            ['/dance.media?size=1&format=gif', true],
+            ['data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', true],
+            ['/still.gif?format=webp', false],
+            ['/still.png?alt=dance.gif', false],
+            ['/still.png#dance.gif', false],
+        ];
+
+        dom = createFeedDom({ cards: sources.map(([src]) => textActivity(`<img src="${src}">`)).join('') });
+        const gif = createFilter(settings({ remove: { gifs: true } }));
+        const still = createFilter(settings({ remove: { images: true } }));
+
+        for (const [index, [src, isGif]] of sources.entries()) {
+            const card = dom.feed.children[index];
+
+            expect(gif(card), src).to.equal(isGif);
+            expect(still(card), src).to.equal(!isGif);
+        }
+    });
+
+    it('updates both the preview and applied GIF rule when a responsive image loads a different source', async () => {
+        const initial = convertLegacy(settings({ remove: { gifs: true } }), '1.8.5').settings;
+
+        dom = createEditorDom({ initial, cards: textActivity('<img src="/still.png" srcset="/dance.gif 1x">'), after: '' });
+        const { get, open, visibleCards, flush, window } = dom;
+        const picture = get('img');
+
+        open();
+        await flush();
+        expect(visibleCards()).to.have.length(1);
+        expect(get('.aff-count').textContent).to.include('1 of 1');
+        Object.defineProperty(picture, 'currentSrc', { value: 'https://example.org/dance.gif' });
+        picture.dispatchEvent(new window.Event('load'));
+        await flush();
+        expect(get('.aff-count').textContent).to.include('0 of 1');
+        expect(visibleCards()).to.be.empty;
+    });
+});
 
 describe('Activity filtering after conversion from 1.x', () => {
     let dom;

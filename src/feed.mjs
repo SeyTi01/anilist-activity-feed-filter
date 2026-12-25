@@ -3,7 +3,7 @@ import { createRuleFilter } from './filter.mjs';
 import { FeedLoader, findLoadTrigger } from './loader.mjs';
 import { currentFeed } from './routes.mjs';
 import { ACTIVITY, FILTERED } from './selectors.mjs';
-import { effectiveRules } from './settings.mjs';
+import { activeRules } from './settings.mjs';
 import styles from './styles.css';
 import { addStyles, createLoadingPrompt } from './ui.mjs';
 
@@ -42,6 +42,9 @@ function changedCards(feed, records) {
 
         if (card && inFeed(feed, card)) {
             entries.add(card);
+        } else if (removedNodes.length) {
+            // A removed wrapper may already be empty by the time the observer runs.
+            removed = true;
         }
 
         for (const node of addedNodes) {
@@ -65,7 +68,7 @@ function changedCards(feed, records) {
     return { entries, removed };
 }
 
-export function watchFeed(window, settings, { onOpen, onChange, onLeave, banner } = {}) {
+export function watchFeed(window, settings, { onOpen, onChange, onLeave, onResume, banner } = {}) {
     const { document } = window;
     let shouldHide;
     let path;
@@ -73,10 +76,39 @@ export function watchFeed(window, settings, { onOpen, onChange, onLeave, banner 
     let controls;
     let style;
     let loader;
+    let toggle;
+    let view;
     let paused = false;
     const isCurrent = () => path === window.location.pathname && feed?.isConnected;
     const stopLoading = () => loader?.stop();
     const prompt = createLoadingPrompt(document, stopLoading);
+    const viewObserver = new window.MutationObserver(watchView);
+
+    function watchView() {
+        if (!isCurrent()) {
+            return;
+        }
+
+        if (!toggle?.isConnected) {
+            viewObserver.disconnect();
+            toggle = feed.querySelector(':scope > .section-header .feed-type-toggle')
+                || feed.parentElement.querySelector(':scope > .section-header .feed-type-toggle');
+
+            if (toggle) {
+                viewObserver.observe(toggle, { attributeFilter: ['class'], subtree: true });
+            }
+        }
+
+        const selected = toggle?.querySelector(':scope > .active')?.textContent.trim();
+
+        if (selected) {
+            if (view && view !== selected) {
+                loader?.switchView();
+            }
+
+            view = selected;
+        }
+    }
 
     function cards() {
         return feed ? Array.from(feed.querySelectorAll(ACTIVITY)).filter(entry => inFeed(feed, entry)) : [];
@@ -91,14 +123,14 @@ export function watchFeed(window, settings, { onOpen, onChange, onLeave, banner 
         feed?.querySelectorAll(`[${FILTERED}]`).forEach(entry => entry.removeAttribute(FILTERED));
     }
 
-    function filter(entries, removed = false) {
+    function filter(entries, removed = false, checkPagination = false) {
         if (loader) {
             // Removing a card breaks AniList's pending updates to that node.
             for (const entry of entries) {
                 entry.toggleAttribute(FILTERED, shouldHide(entry));
             }
 
-            loader.recordEntries(entries, removed);
+            loader.recordEntries(entries, removed, checkPagination);
         }
     }
 
@@ -109,10 +141,11 @@ export function watchFeed(window, settings, { onOpen, onChange, onLeave, banner 
             return;
         }
 
-        const rules = settings && effectiveRules(settings, currentFeed(path));
+        const rules = settings && activeRules(settings, currentFeed(path));
 
         controls?.update({ rules, paused });
         controls?.mount(feed);
+        watchView();
 
         if (rules && !paused) {
             shouldHide = createRuleFilter(rules);
@@ -122,13 +155,19 @@ export function watchFeed(window, settings, { onOpen, onChange, onLeave, banner 
         }
     }
 
-    function releaseFeed() {
-        onLeave?.();
+    function releaseFeed(leaving) {
+        if (leaving) {
+            onLeave?.();
+            paused = false;
+        }
+
+        viewObserver.disconnect();
+        toggle = null;
+        view = null;
         controls?.dispose();
         controls = null;
         stopFiltering();
         feed = null;
-        paused = false;
     }
 
     function update(records) {
@@ -137,7 +176,7 @@ export function watchFeed(window, settings, { onOpen, onChange, onLeave, banner 
 
         if (path !== nextPath || feed !== next) {
             if (feed || (path && path !== nextPath)) {
-                releaseFeed();
+                releaseFeed(path !== nextPath);
             }
 
             path = nextPath;
@@ -149,6 +188,11 @@ export function watchFeed(window, settings, { onOpen, onChange, onLeave, banner 
                     banner,
                     onPause() {
                         paused = !paused;
+
+                        if (!paused && onResume) {
+                            settings = onResume();
+                        }
+
                         configure();
                     },
                 });
@@ -164,13 +208,24 @@ export function watchFeed(window, settings, { onOpen, onChange, onLeave, banner 
             return;
         }
 
-        controls?.mount(feed);
-        const { entries, removed } = changedCards(feed, records);
+        const structureChanged = records.some(({ target }) => target === feed || target === feed.parentElement);
 
-        filter(entries, removed);
+        if (structureChanged || records.some(({ target }) => target.closest?.('.section-header'))) {
+            controls?.mount(feed);
+            watchView();
+        }
 
         // A scroller can appear or disappear independently of the cards it loads.
-        if (entries.size || removed || records.some(({ target }) => target === feed || target === feed.parentElement)) {
+        const checkPagination = structureChanged || records.some(({ target }) => {
+            const scroller = target.closest?.('.scroller');
+
+            return scroller && (scroller.parentElement === feed || scroller === feed.nextElementSibling);
+        });
+
+        const { entries, removed } = changedCards(feed, records);
+
+        if (entries.size || removed || checkPagination) {
+            filter(entries, removed, checkPagination);
             onChange?.();
         }
     }
@@ -180,7 +235,7 @@ export function watchFeed(window, settings, { onOpen, onChange, onLeave, banner 
     observer.observe(document.body, {
         childList: true,
         characterData: true,
-        attributeFilter: ['src'],
+        attributeFilter: ['src', 'srcset', 'sizes', 'href', 'data-activity-id', 'id'],
         subtree: true,
     });
 
@@ -188,8 +243,21 @@ export function watchFeed(window, settings, { onOpen, onChange, onLeave, banner 
     const { signal } = listeners;
 
     document.addEventListener('click', event => loader?.handleClick(event.target), { capture: true, signal });
-    const navigate = () => update([]);
 
+    document.addEventListener('load', ({ target }) => {
+        const card = target.matches?.('img') && target.closest(ACTIVITY);
+
+        if (isCurrent() && card && inFeed(feed, card) && !target.closest('.reply-wrap')) {
+            filter([card]);
+            onChange?.();
+        }
+    }, { capture: true, signal });
+
+    const navigate = () => update([]);
+    const updateScroll = () => loader?.updateScroll();
+
+    window.addEventListener('scroll', updateScroll, { passive: true, signal });
+    window.addEventListener('resize', updateScroll, { signal });
     window.addEventListener('popstate', navigate, { signal });
     window.navigation?.addEventListener('currententrychange', navigate, { signal });
     window.addEventListener('pagehide', stopLoading, { signal });
@@ -206,7 +274,7 @@ export function watchFeed(window, settings, { onOpen, onChange, onLeave, banner 
         dispose() {
             observer.disconnect();
             listeners.abort();
-            releaseFeed();
+            releaseFeed(true);
         },
     };
 }

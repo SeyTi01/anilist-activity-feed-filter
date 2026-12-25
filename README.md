@@ -38,15 +38,23 @@ In **Preferences**, choose which feeds use the shared **Default** rules. **Custo
 - Choose **Keywords** to enter a phrase. Use **+ AND** for another required term in the same post, **Add phrase** for alternatives and **Match case** for capitalization. The editor closes when no rule uses keywords. Re-enable them to reuse your phrases.
 - **Reset filters** clears the current rules in the draft. **Reset all** in Preferences resets every feed and the minimum. **Cancel** or Escape discards the draft.
 
+Keywords search the list status and title or the text of the post or message. In 2.0, searches skip author labels, menus, timestamps, counts and replies, including for imported 1.x rules. A name mentioned in the post still matches.
+
+Type a phrase as it appears on the page, such as `plans to watch Cowboy Bebop`. Spaces, line breaks and paragraph breaks count as a single space. Equivalent spellings such as `é` and `e` with a combining accent match, while `e` alone stays distinct. The saved spelling and line breaks stay intact.
+
+Enter at least one non-space character in each term. If old settings contain blank phrases, affected feeds stay unfiltered while you repair them. **Remove blank keywords** clears blank terms across all feeds, including inactive rules. Check the draft before applying it.
+
 ### Loading more activities
 
 The script hides cards in place so AniList can finish rendering them. It checks every image, so a post with both a GIF and a still image can match either rule. **Videos & YouTube** also matches embedded YouTube players.
+
+**GIFs** checks the source the browser selects, including responsive images. It recognizes a `.gif` path, an explicit `format=gif` query or an inline `data:image/gif` URL. An explicit format takes precedence over the path. Other images count as **Images**. The script makes no extra requests to identify file types or check for animation.
 
 If the loaded activities fall short of your minimum and AniList offers more, choose **Apply & search**. Even with zero visible so far, the script will try to find more activities. The preview itself never requests a page.
 
 The loading panel shows progress toward the minimum for the first batch and each **Load More** click. The default is two new visible activities. If ten automatic attempts leave you short and more activities may be available, **Search limit reached** appears. **Continue loading** allows ten more attempts. Activities already found still count toward the same target.
 
-Loading stops when you select **Cancel** or after 15 seconds without new cards.
+Repeated activities count once when AniList provides a permalink. If AniList waits for the bottom of the feed to come into view, choose **Scroll down to continue**. Loading stops when you select **Cancel** or after 15 seconds without new cards.
 
 ### Bring your settings from 1.x
 
@@ -62,6 +70,8 @@ Loading stops when you select **Cancel** or after 15 seconds without new cards.
 Choose **Filters → Import & export → Download saved backup**. Keep the JSON file somewhere private. It contains the last applied settings, including keywords and inactive custom rules. To restore it, choose the file on the same tab, review the differences and select **Apply**. Use a newer script if the backup needs a newer settings format.
 
 To undo a recent change, open **Import & export → Review previous settings**. Compare the copy from before your last change with the current save. **Discard review** returns to your draft. **Apply** restores the reviewed settings.
+
+If another tab saved changes while you were editing, your draft stays open. Check your edits before choosing **Discard draft & reload** to start from the newer settings. To refresh the feed in another tab, pause and resume filtering.
 
 If the current save is missing or damaged, **Dismiss** hides the notice until you reload. Any recovery copy stays available in **Import & export**. If a save fails, check your manager's storage permissions and retry. Closing the entire browser immediately after **Apply** can lose the last change. Keep an independent backup before switching managers or removing the script.
 

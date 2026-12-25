@@ -15,6 +15,7 @@ export function createLoadingPrompt(document, onCancel) {
     const progress = element('span', '');
     const status = element('div', '', title, progress);
     const panel = element('div', 'aff-loading', status);
+    const scroll = button('Scroll down to continue', null, 'aff-scroll');
     let action;
 
     status.setAttribute('role', 'status');
@@ -29,11 +30,27 @@ export function createLoadingPrompt(document, onCancel) {
 
     function hide() {
         panel.remove();
+        scroll.remove();
+        scroll.onclick = null;
 
         if (action) {
             action.onclick = null;
             action.remove();
             action = null;
+        }
+    }
+
+    function offerScroll(onScroll) {
+        scroll.onclick = onScroll;
+
+        if (onScroll && !scroll.isConnected) {
+            panel.append(scroll);
+        } else if (!onScroll && scroll.isConnected) {
+            if (document.activeElement === scroll) {
+                action.focus();
+            }
+
+            scroll.remove();
         }
     }
 
@@ -61,5 +78,5 @@ export function createLoadingPrompt(document, onCancel) {
         }
     }
 
-    return { show, update, hide };
+    return { show, update, hide, offerScroll };
 }

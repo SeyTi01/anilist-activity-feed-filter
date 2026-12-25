@@ -1,3 +1,4 @@
+import { nonBlankKeywords } from '../settings.mjs';
 import { elements } from './controls.mjs';
 
 const labels = {
@@ -60,7 +61,7 @@ export function rulesForm(document, rules, refresh) {
         rules.keywords.push(['']);
         drawPhrases();
         refresh();
-        keywords.lastElementChild.querySelector('input').focus();
+        keywords.lastElementChild.querySelector('.aff-keyword').focus();
     }
 
     function syncKeywords() {
@@ -77,7 +78,7 @@ export function rulesForm(document, rules, refresh) {
             form.append(keywordSection);
         } else {
             // Keep entered phrases for reuse without letting hidden placeholders block Apply.
-            rules.keywords = rules.keywords.map(group => group.filter(Boolean)).filter(group => group.length);
+            rules.keywords = nonBlankKeywords(rules.keywords);
             keywordSection.remove();
         }
     }
@@ -125,7 +126,7 @@ export function rulesForm(document, rules, refresh) {
             syncKeywords();
 
             if (checked) {
-                keywords.querySelector('input')?.focus();
+                keywords.querySelector('.aff-keyword')?.focus();
             }
         }
 
@@ -215,15 +216,21 @@ export function rulesForm(document, rules, refresh) {
             const number = index + 1;
 
             for (const [term, phrase] of group.entries()) {
-                const input = element('input', '');
+                const input = element('textarea', 'aff-keyword');
 
-                input.type = 'text';
                 input.value = phrase;
+                input.rows = input.value.split('\n', 3).length;
                 input.placeholder = term ? 'Required term' : 'Word or phrase';
                 input.setAttribute('aria-label', `Keyword ${number}, term ${term + 1}`);
 
+                // Textareas expose LF. Keep each original line ending when editing imported text.
+                const lineEndings = phrase.includes('\r') ? phrase.match(/\r\n?|\n/g) : null;
+
                 input.oninput = () => {
-                    group[term] = input.value;
+                    let line = 0;
+
+                    input.rows = input.value.split('\n', 3).length;
+                    group[term] = lineEndings ? input.value.replace(/\n/g, () => lineEndings[line++] ?? '\n') : input.value;
                     refresh();
                 };
 
@@ -238,7 +245,7 @@ export function rulesForm(document, rules, refresh) {
                         group.splice(term, 1);
                         drawPhrases();
                         refresh();
-                        keywords.children[index].querySelector('input').focus();
+                        keywords.children[index].querySelector('.aff-keyword').focus();
                     }, 'aff-remove', `Remove term ${term + 1} in keyword ${number}`));
                 }
 
@@ -249,7 +256,7 @@ export function rulesForm(document, rules, refresh) {
                 group.push('');
                 drawPhrases();
                 refresh();
-                keywords.children[index].querySelectorAll('input')[group.length - 1].focus();
+                keywords.children[index].querySelectorAll('.aff-keyword')[group.length - 1].focus();
             }, 'aff-link', `Add required term to keyword ${number}`);
 
             const remove = button('×', () => {
@@ -258,7 +265,7 @@ export function rulesForm(document, rules, refresh) {
                 if (!rules.keywords.length) {
                     standalone('containsStrings', false);
                     keywordChoice.checked = false;
-                    (keywordSection.isConnected ? keywords.querySelector('input') : keywordChoice).focus();
+                    (keywordSection.isConnected ? keywords.querySelector('.aff-keyword') : keywordChoice).focus();
 
                     return;
                 }

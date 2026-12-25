@@ -41,7 +41,7 @@ function drawCards() {
             textActivity('A favorite frame from episode 1.<img src="./twilight.svg" alt="Mountain sunset">', { replies: 2, likes: 0 }),
             listActivity('Cowboy Bebop', { manga: true, replies: 0, likes: 0 }),
             textActivity(youtube + 'Opening theme live', { replies: 2 }),
-            textActivity('A GIF from the opening.<img src="./twilight.svg#clip.gif" alt="Sample GIF">', { replies: 0 }),
+            textActivity('A GIF from the opening.<img src="./twilight.svg?format=gif" alt="Sample GIF">', { replies: 0 }),
         ];
 
         feed.innerHTML = sample.join('');

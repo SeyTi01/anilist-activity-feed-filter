@@ -132,6 +132,83 @@ describe('Setup, import review and recovery', () => {
         expect(manager.storage.read().status).to.equal('damaged');
     });
 
+    it('restores the unresolved recovery notice and earlier draft after discarding a review', () => {
+        const manager = createManager(defaultSettings());
+
+        manager.storage.save({ ...defaultSettings(), targetLoadCount: 5 });
+        manager.values.set('activityFeedFilter.settings', 'broken');
+        dom = createEditorDom({ manager });
+        const { open, get, check, document } = dom;
+        const before = new Map(manager.values);
+
+        open();
+        check('Images');
+        get('.aff-notice .aff-restore').click();
+        expect(document.activeElement).to.equal(get('.aff-review h3'));
+        get('.aff-discard').click();
+        get('#aff-tab-filters').click();
+        expect(get('.aff-notice').hidden).to.be.false;
+        expect(get('.aff-notice').textContent).to.include('damaged');
+        expect(get('.aff-notice .aff-restore').hidden).to.be.false;
+        expect(get('.aff-summary').textContent).to.include('Images');
+        get('.aff-dismiss').click();
+        get('#aff-tab-transfer').click();
+        get('.aff-restore').click();
+        get('.aff-discard').click();
+        get('#aff-tab-filters').click();
+        expect(get('.aff-notice')).to.be.null;
+        expect(manager.values).to.deep.equal(before);
+    });
+
+    it('links incomplete review edits to the exact field and compares only a complete draft', async () => {
+        dom = createEditorDom();
+        const { get, all, document, change, manager } = dom;
+        const minimum = 'input[type="number"]';
+        const second = '[aria-label="Group 1, condition 2"]';
+
+        get('.aff-import').click();
+        await chooseFile(dom, exportPreferences(defaultSettings()), 'backup.json');
+        get('#aff-tab-preferences').click();
+        change(minimum, '');
+        get('#aff-tab-transfer').click();
+        expect(get('.aff-compare')).to.be.null;
+        expect(get('.aff-review').textContent).to.include('Incomplete').and.to.include('minimum');
+        get('.aff-fix-field').click();
+        expect(document.activeElement).to.equal(get(minimum));
+        expect(get(minimum).value).to.equal('');
+        change(minimum, '17');
+        get('#aff-tab-filters').click();
+        all('button').find(button => button.textContent === '+ Add group').click();
+        change('[aria-label="Group 1, condition 1"]', 'images');
+        get('#aff-tab-transfer').click();
+        expect(get('.aff-compare')).to.be.null;
+        expect(get('.aff-review').textContent).to.include('Incomplete').and.to.include('condition');
+        get('.aff-fix-field').click();
+        expect(document.activeElement).to.equal(get(second));
+        change(second, 'unliked');
+        get('#aff-tab-transfer').click();
+        expect(get('.aff-compare').textContent).to.include('17').and.to.include('Images AND No likes');
+        expect(get('.aff-fix-field')).to.be.null;
+        expect(manager.values.size).to.equal(0);
+    });
+
+    it('focuses a new import once and keeps arrow navigation on the tabs when revisiting it', async () => {
+        dom = createEditorDom();
+        const { get, window, document } = dom;
+
+        get('.aff-import').click();
+        await chooseFile(dom, exportPreferences(defaultSettings()), 'backup.json');
+        expect(document.activeElement).to.equal(get('.aff-review h3'));
+        get('#aff-tab-preferences').focus();
+        get('#aff-tab-preferences').click();
+
+        for (const [key, page] of [['ArrowRight', 'transfer'], ['ArrowLeft', 'preferences'], ['End', 'transfer'], ['ArrowRight', 'filters']]) {
+            document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }));
+            expect(document.activeElement).to.equal(get('#aff-tab-' + page));
+            expect(document.activeElement.getAttribute('aria-selected')).to.equal('true');
+        }
+    });
+
     it('commits only a verified import, retries a failed save and offers Undo on replacement', async () => {
         const initial = defaultSettings();
         const manager = createManager(initial);
@@ -168,6 +245,71 @@ describe('Setup, import review and recovery', () => {
         expect(get('.aff-banner')).to.be.null;
     });
 
+    async function importOverBlankKeywords() {
+        const manager = createManager();
+        const before = defaultSettings();
+
+        before.shared.groups = [['uncommented'], ['containsStrings']];
+        before.shared.keywords = [['   ']];
+        manager.values.set('activityFeedFilter.settings', JSON.stringify(before));
+        dom = createEditorDom({ manager, cards: activities.uncommented, after: '' });
+        dom.open();
+        dom.get('#aff-tab-transfer').click();
+        await chooseFile(dom, exportPreferences(defaultSettings()), 'backup.json');
+        await dom.apply();
+        expect(manager.storage.read().previous).to.deep.equal(before);
+        expect(dom.get('.aff-undo')).to.be.null;
+    }
+
+    it('offers repair before restoring previous blank keywords after an import', async () => {
+        await importOverBlankKeywords();
+        const { get, apply, manager, document, visibleCards } = dom;
+        const imported = new Map(manager.values);
+
+        get('.aff-review-previous').click();
+        expect(document.activeElement).to.equal(get('.aff-review h3'));
+        expect(get('.aff-review .aff-warning').textContent).to.include('blank');
+        get('.aff-remove-blank-keywords').click();
+        expect(manager.values).to.deep.equal(imported);
+        expect(visibleCards()).to.have.length(1);
+        await apply();
+        expect(visibleCards()).to.be.empty;
+        expect(manager.storage.read().settings.shared).to.deep.include({ groups: [['uncommented']], keywords: [] });
+        expect(manager.storage.read().previous).to.deep.equal(defaultSettings());
+        expect(get('.aff-banner')).to.be.null;
+    });
+
+    it('does not open the wrong recovery copy after a later save in another tab', async () => {
+        await importOverBlankKeywords();
+        const { get, manager } = dom;
+
+        manager.storage.save({ ...defaultSettings(), targetLoadCount: 7 });
+        const latest = new Map(manager.values);
+
+        get('.aff-review-previous').click();
+        expect(get('.aff-banner').textContent).to.include('changed since import');
+        expect(get('dialog')).to.be.null;
+        expect(manager.values).to.deep.equal(latest);
+    });
+
+    it('retains the import review if another tab saves before Apply', async () => {
+        dom = createEditorDom({ initial: defaultSettings() });
+        const { open, get, apply, manager } = dom;
+        const backup = { ...defaultSettings(), targetLoadCount: 6 };
+
+        open();
+        get('#aff-tab-transfer').click();
+        await chooseFile(dom, exportPreferences(backup), 'backup.json');
+        manager.storage.save({ ...defaultSettings(), targetLoadCount: 7 });
+        const before = new Map(manager.values);
+
+        await apply();
+        expect(manager.values).to.deep.equal(before);
+        expect(get('.aff-review').textContent).to.include('6');
+        expect(get('.aff-reload')).not.to.be.null;
+        expect(get('.aff-undo')).to.be.null;
+    });
+
     it('restores a backup from a disabled feed, including its inactive custom choices', async () => {
         const initial = defaultSettings();
         const backup = defaultSettings();
@@ -197,8 +339,106 @@ describe('Setup, import review and recovery', () => {
         expect(manager.storage.read().settings).to.deep.equal(backup);
         expect(visibleCards()).to.have.length(1);
         manager.storage.save(defaultSettings());
+        get('.aff-pause').click();
+        get('.aff-pause').click();
+        expect(visibleCards()).to.have.length(2);
         get('.aff-undo').click();
         expect(get('.aff-banner').textContent).to.include('changed since import');
         expect(manager.storage.read().settings).to.deep.equal(defaultSettings());
+    });
+
+    it('keeps multiline phrases intact through editing, review, Apply and a JSON backup', async () => {
+        const backup = defaultSettings();
+
+        backup.shared.groups = [['containsStrings']];
+        backup.shared.keywords = [['Text\npost'], ['Star\r\nmoon', ' 月 ']];
+        dom = createEditorDom({ cards: activities.text + activities.message, after: '' });
+        const { get, change, apply, manager } = dom;
+
+        get('.aff-import').click();
+        await chooseFile(dom, exportPreferences(backup), 'backup.json');
+        const count = get('.aff-count').textContent;
+
+        expect(count).to.include('1 of 2');
+        get('#aff-tab-filters').click();
+
+        for (const [index, phrase] of ['Text\npost', 'Star\nmoon'].entries()) {
+            const field = '[aria-label="Keyword ' + (index + 1) + ', term 1"]';
+
+            expect(get(field).value).to.equal(phrase);
+            change(field, phrase + '!');
+            change(field, phrase);
+        }
+
+        get('#aff-tab-transfer').click();
+        expect(get('.aff-count').textContent).to.equal(count);
+        expect(get('.aff-compare').textContent).to.include('"Text\\npost"').and.to.include('"Star\\r\\nmoon"');
+        get('#aff-tab-filters').click();
+        change('[aria-label="Keyword 2, term 1"]', 'Star\nmoon!');
+        await apply();
+        backup.shared.keywords[1][0] = 'Star\r\nmoon!';
+        expect(JSON.parse(exportPreferences(manager.storage.read().settings))).to.deep.equal(backup);
+    });
+
+    it('flags a blank required term before saving or searching and preserves spaces in real phrases', async () => {
+        dom = createEditorDom({ cards: activities.text });
+        const { open, get, check, change, apply, document, manager, clock, clicks } = dom;
+        const second = '[aria-label="Keyword 1, term 2"]';
+
+        open();
+        check('Keywords');
+        change('[aria-label="Keyword 1, term 1"]', ' Text ');
+        get('[aria-label="Add required term to keyword 1"]').click();
+        change(second, '  \n\u3000');
+        await apply();
+        expect(document.activeElement).to.equal(get(second));
+        expect(get('footer .aff-error').textContent).to.include('keyword');
+        expect(manager.values.size).to.equal(0);
+        await clock.tickAsync(1000);
+        expect(clicks).to.be.empty;
+        change(second, 'post');
+        await apply();
+        expect(manager.storage.read().settings.shared.keywords).to.deep.equal([[' Text ', 'post']]);
+    });
+
+    it('warns about blank 1.x terms and changes the draft only on request', async () => {
+        const legacy = settings({ remove: { containsStrings: ['  ', [' Star ', '\t']] } });
+
+        dom = createEditorDom();
+        const { get, manager, apply } = dom;
+
+        get('.aff-import').click();
+        await chooseFile(dom, JSON.stringify(legacy));
+        expect(get('.aff-review .aff-warning').textContent).to.include('blank');
+        get('#aff-tab-filters').click();
+        expect(get('.aff-keyword').value).to.equal('  ');
+        get('#aff-tab-transfer').click();
+        get('.aff-remove-blank-keywords').click();
+        expect(get('.aff-compare').textContent).to.include('" Star "');
+        expect(manager.values.size).to.equal(0);
+        await apply();
+        expect(manager.storage.read().settings.shared.keywords).to.deep.equal([[' Star ']]);
+    });
+
+    it('can repair a backup with blank keywords on another feed without clearing other rules', async () => {
+        const backup = defaultSettings();
+
+        setFeedMode(backup, 'profile', 'custom');
+        backup.feeds.profile.custom.groups = [['images', 'containsStrings'], ['text']];
+        backup.feeds.profile.custom.keywords = [['\n']];
+        dom = createEditorDom();
+        const { get, manager, apply } = dom;
+
+        get('.aff-import').click();
+        await chooseFile(dom, exportPreferences(backup), 'backup.json');
+        expect(get('.aff-review .aff-warning').textContent).to.include('blank');
+        await apply();
+        expect(manager.values.size).to.equal(0);
+        get('.aff-remove-blank-keywords').click();
+        await apply();
+        const { custom } = manager.storage.read().settings.feeds.profile;
+
+        expect(custom.groups).to.deep.equal([['text']]);
+        expect(custom.keywords).to.be.empty;
     });
 });

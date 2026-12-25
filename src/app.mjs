@@ -4,9 +4,25 @@ import editorStyles from './editor/editor.css';
 import { renderTransfer } from './editor/transfer.mjs';
 import { watchFeed } from './feed.mjs';
 import { currentFeed } from './routes.mjs';
-import { defaultSettings } from './settings.mjs';
+import { defaultSettings, hasBlankKeywords } from './settings.mjs';
 import { createStorage, sameSettings } from './storage.mjs';
 import { addStyles } from './ui.mjs';
+
+function storageNotice({ settings, previous, message }) {
+    if (message) {
+        return message;
+    }
+
+    if (!settings && previous) {
+        return 'Your current settings are missing. A recovery copy is available.';
+    }
+
+    if (settings && hasBlankKeywords(settings)) {
+        return 'Blank keywords need attention. Filtering is off for affected feeds. Removing blank terms also removes keyword rules with no phrases left.';
+    }
+
+    return '';
+}
 
 export function initializeApp(window, manager = {}) {
     const { document } = window;
@@ -43,6 +59,15 @@ export function initializeApp(window, manager = {}) {
     const feed = watchFeed(window, active, {
         banner,
         onOpen: () => open(),
+        onResume() {
+            const latest = storage.read();
+
+            if (latest.status !== 'unavailable') {
+                active = latest.settings;
+            }
+
+            return active;
+        },
         onChange: () => editor?.refresh(),
         onLeave: () => editor?.close(),
     });
@@ -52,25 +77,43 @@ export function initializeApp(window, manager = {}) {
         banner.remove();
     }
 
-    function undo() {
-        try {
-            active = storage.restore(active);
-            dismiss();
-            feed.apply(active);
-            document.querySelector('.aff-open')?.focus();
-        } catch (problem) {
-            banner.querySelector('strong').textContent = problem.message;
+    function importRecovery(imported, before) {
+        const needsReview = hasBlankKeywords(before);
+
+        function recover() {
+            try {
+                if (needsReview) {
+                    const snapshot = storage.readRecovery(imported, before);
+
+                    open('transfer', snapshot)?.reviewPrevious();
+
+                    return;
+                }
+
+                active = storage.restore(imported, before);
+                dismiss();
+                feed.apply(active);
+                document.querySelector('.aff-open')?.focus();
+            } catch (problem) {
+                banner.querySelector('strong').textContent = problem.message;
+            }
         }
+
+        return needsReview
+            ? button('Review previous settings', recover, 'aff-review-previous')
+            : button('Undo', recover, 'aff-undo');
     }
 
-    function open(initialPage = 'filters') {
+    function open(initialPage = 'filters', snapshot) {
         if (editor || disposed) {
             return;
         }
 
-        const { settings: saved, previous, message, status } = storage.read();
+        snapshot ??= storage.read();
+        const { settings: saved, previous, status } = snapshot;
+        const saveUnavailable = status === 'future' || status === 'unavailable';
         const recoverable = previous && status !== 'future' && !sameSettings(previous, saved);
-        const notice = message || (recoverable && !saved ? 'Your current settings are missing. A recovery copy is available.' : '');
+        const notice = storageNotice(snapshot);
         const feedName = currentFeed(window.location.pathname);
 
         editor = openEditor({
@@ -80,23 +123,27 @@ export function initializeApp(window, manager = {}) {
             initialPage,
             renderTransfer: options => renderTransfer(options, saved),
             previous: recoverable ? previous : null,
-            notice: notice === dismissedNotice ? '' : notice,
+            saveUnavailable,
+            notice: !saved && !saveUnavailable && notice === dismissedNotice ? '' : notice,
+            onReload() {
+                editor.close();
+                open();
+            },
             onDismissNotice() {
                 dismissedNotice = notice;
             },
             getCards: feed.cards,
             canLoadMore: feed.canLoadMore,
             onApply(draft, imported) {
-                const before = imported && storage.read().settings;
-                const verified = storage.save(draft);
+                const verified = storage.save(draft, snapshot);
 
                 dismissedNotice = null;
                 dismiss();
 
-                if (before && !sameSettings(verified, before)) {
+                if (imported && saved && !sameSettings(verified, saved)) {
                     banner.append(
                         element('strong', '', 'Settings imported'),
-                        button('Undo', undo, 'aff-undo'),
+                        importRecovery(verified, saved),
                         button('Dismiss', dismiss),
                     );
                 }
@@ -108,6 +155,8 @@ export function initializeApp(window, manager = {}) {
                 editor = null;
             },
         });
+
+        return editor;
     }
 
     if (manager.registerMenuCommand) {

@@ -124,7 +124,7 @@ export function convertLegacy(source, version) {
         settings.feeds[name].mode = runOn[name] ? 'default' : 'disabled';
     }
 
-    validateSettings(settings);
+    validateSettings(settings, { allowBlankKeywords: true });
 
     return { settings, original: copySettings(source), warnings };
 }

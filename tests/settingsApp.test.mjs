@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import { defaultSettings, initializeApp } from '../src/index.mjs';
-import { activities, createFeedDom, createManager } from './fixtures/index.mjs';
+import { activities, createEditorDom, createFeedDom, createManager } from './fixtures/index.mjs';
 
 describe('Applying manager preferences', () => {
     let dom;
@@ -41,6 +41,16 @@ describe('Applying manager preferences', () => {
             manager.open();
             expect(dom.document.querySelectorAll('dialog')).to.have.length(1);
             expect(get('dialog').textContent).to.include(warning);
+
+            if (status === 'unavailable' || status === 'newer') {
+                get('.aff-choices input').click();
+                get('.aff-primary').click();
+                expect(get('.aff-primary').disabled).to.be.true;
+                expect(get('.aff-dismiss')).to.be.null;
+                expect(get('.aff-notice').textContent).to.include(warning);
+                expect(get('footer .aff-error').textContent).to.be.empty;
+            }
+
             get('.aff-cancel').click();
             await dom.clock.tickAsync(16000);
             expect(manager.values).to.deep.equal(before);
@@ -74,6 +84,37 @@ describe('Applying manager preferences', () => {
         expect(dom.visibleCards()).to.have.length(1);
         get('.aff-cancel').click();
         expect(manager.storage.read().settings).to.deep.equal(saved);
+    });
+
+    it('keeps old blank keywords recoverable and inactive until the user cleans up the draft and applies', async () => {
+        const saved = defaultSettings();
+
+        saved.shared.groups = [['uncommented'], ['containsStrings']];
+        saved.shared.keywords = [['   ']];
+        saved.feeds.profile.custom = {
+            ...saved.shared,
+            groups: [['images', 'containsStrings'], ['gifs']],
+            keywords: [['\n']],
+        };
+
+        manager.values.set('activityFeedFilter.settings', JSON.stringify(saved));
+        start();
+        await dom.clock.tickAsync(500);
+        expect(dom.clicks).to.be.empty;
+        expect(dom.visibleCards()).to.have.length(1);
+        manager.open();
+        expect(get('.aff-notice').textContent).to.include('Blank keywords');
+        get('.aff-remove-blank-keywords').click();
+        expect(manager.storage.read().settings).to.deep.equal(saved);
+        expect(get('.aff-summary').textContent).to.include('No comments');
+        get('.aff-primary').click();
+        await Promise.resolve();
+        expect(dom.visibleCards()).to.be.empty;
+        const { settings, previous } = manager.storage.read();
+
+        expect(settings.shared).to.deep.include({ groups: [['uncommented']], keywords: [] });
+        expect(settings.feeds.profile.custom).to.deep.include({ groups: [['gifs']], keywords: [] });
+        expect(previous).to.deep.equal(saved);
     });
 
     it('retains the active filter and open draft until a verified retry succeeds', async () => {
@@ -178,7 +219,7 @@ describe('Applying manager preferences', () => {
         start();
         manager.open();
         get('.aff-restore').click();
-        expect(get('.aff-notice')).to.be.null;
+        expect(get('.aff-notice').hidden).to.be.true;
         expect(get('.aff-review').textContent).to.include('No comments');
         get('#aff-tab-filters').click();
         expect(get('.aff-choices input').checked).to.be.true;
@@ -195,5 +236,107 @@ describe('Applying manager preferences', () => {
         expect(get('.aff-notice')).to.be.null;
         get('#aff-tab-transfer').click();
         expect(get('.aff-restore')).to.be.null;
+    });
+});
+
+describe('Settings shared between two tabs', () => {
+    let first;
+    let second;
+    let manager;
+
+    beforeEach(() => {
+        const initial = defaultSettings();
+
+        initial.targetLoadCount = 1;
+        initial.shared.groups = [['uncommented']];
+        manager = createManager(initial);
+        const options = { manager, cards: activities.uncommented + activities.images + activities.text, after: '' };
+
+        first = createEditorDom(options);
+        second = createEditorDom(options);
+    });
+
+    afterEach(() => {
+        first.dispose();
+        second.dispose();
+    });
+
+    it('retains a stale draft without overwriting another tab’s minimum and explicitly reloads before retry', async () => {
+        first.open();
+        second.open();
+        first.check('Images');
+        second.get('#aff-tab-preferences').click();
+        second.change('input[type="number"]', '7');
+        await second.apply();
+        const latest = new Map(manager.values);
+
+        await first.apply();
+        expect(manager.values).to.deep.equal(latest);
+        expect(first.get('.aff-summary').textContent).to.include('Images');
+        expect(first.visibleCards()).to.have.length(2);
+        first.get('#aff-tab-preferences').click();
+        expect(first.get('input[type="number"]').value).to.equal('1');
+        first.get('.aff-reload').click();
+        expect(first.get('.aff-summary').textContent).not.to.include('Images');
+        first.get('#aff-tab-preferences').click();
+        expect(first.get('input[type="number"]').value).to.equal('7');
+        first.get('#aff-tab-filters').click();
+        first.check('Images');
+        await first.apply();
+        expect(first.visibleCards()).to.have.length(1);
+        expect(manager.storage.read().settings.targetLoadCount).to.equal(7);
+        expect(manager.storage.read().previous.targetLoadCount).to.equal(7);
+    });
+
+    it('does not replace a newer save with a stale recovery review', async () => {
+        manager.storage.save({ ...defaultSettings(), targetLoadCount: 6 });
+        first.open();
+        first.get('#aff-tab-transfer').click();
+        first.get('.aff-restore').click();
+        second.open();
+        second.check('Images');
+        await second.apply();
+        const latest = new Map(manager.values);
+
+        await first.apply();
+        expect(first.get('.aff-review').textContent).to.include('No comments');
+        expect(first.get('.aff-reload')).not.to.be.null;
+        first.get('#aff-tab-preferences').click();
+        first.change('input[type="number"]', '');
+        first.get('#aff-tab-transfer').click();
+        first.get('.aff-fix-field').click();
+        first.change('input[type="number"]', '6');
+        expect(first.get('.aff-reload')).not.to.be.null;
+        expect(first.get('.aff-primary').disabled).to.be.true;
+        expect(manager.values).to.deep.equal(latest);
+    });
+
+    it('reads the newest rules on Resume so the feed and editor agree without another save', async () => {
+        first.get('.aff-pause').click();
+        expect(first.visibleCards()).to.have.length(3);
+        second.open();
+        second.check('Images');
+        await second.apply();
+        const latest = new Map(manager.values);
+
+        first.get('.aff-pause').click();
+        expect(first.get('.aff-state').textContent).to.equal('2');
+        expect(first.visibleCards()).to.have.length(1);
+        first.open();
+        expect(first.get('.aff-count').textContent).to.include('1 of 3');
+        first.get('.aff-cancel').click();
+        expect(first.visibleCards()).to.have.length(1);
+        expect(manager.values).to.deep.equal(latest);
+    });
+
+    it('does not resume stale filters after their saved configuration was cleared', () => {
+        first.get('.aff-pause').click();
+        manager.values.clear();
+        first.get('.aff-pause').click();
+        expect(first.get('.aff-pause').hidden).to.be.true;
+        expect(first.visibleCards()).to.have.length(3);
+        first.open();
+        expect(first.get('.aff-count').textContent).to.include('3 of 3');
+        expect(manager.values.size).to.equal(0);
     });
 });

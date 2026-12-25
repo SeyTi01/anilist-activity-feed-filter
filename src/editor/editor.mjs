@@ -1,5 +1,7 @@
 import { createRuleFilter } from '../filter.mjs';
-import { copySettings, defaultSettings, effectiveRules, setFeedMode, validateSettings } from '../settings.mjs';
+import { activityKey } from '../loader.mjs';
+import { copySettings, defaultSettings, effectiveRules, hasActiveBlankKeyword, hasBlankKeywords, removeBlankKeywords, setFeedMode, validateSettings } from '../settings.mjs';
+import { SettingsConflictError } from '../storage.mjs';
 import { elements, feedLabels, filtersIcon, modes } from './controls.mjs';
 import { ruleSummary, rulesForm } from './rules.mjs';
 
@@ -24,8 +26,8 @@ function draftProblem(settings, rules) {
         return { page: 'filters', field: '.aff-group select', message: 'Choose every condition in the group or remove it.' };
     }
 
-    if (rules?.keywords.some(group => group.includes(''))) {
-        return { page: 'filters', field: '.aff-group input', message: 'Enter each keyword or remove the empty field.' };
+    if (rules && hasActiveBlankKeyword(rules)) {
+        return { page: 'filters', field: '.aff-keyword', message: 'Enter a keyword with more than whitespace or remove the blank field.' };
     }
 
     if (!Number.isSafeInteger(settings.targetLoadCount) || settings.targetLoadCount < 1) {
@@ -39,6 +41,35 @@ function showText(node, value) {
     }
 }
 
+function watchLayout(dialog, body) {
+    const { defaultView: window } = dialog.ownerDocument;
+
+    if (!window.ResizeObserver) {
+        return;
+    }
+
+    const observer = new window.ResizeObserver(() => {
+        // Notices and long summaries can leave too little room for a separate scrolling panel.
+        const fixed = Array.from(dialog.children).filter(child => child !== body);
+        const available = dialog.clientHeight - fixed.reduce((height, child) => height + child.offsetHeight, 0);
+
+        dialog.classList.toggle('aff-scroll-dialog', available < 160);
+        const focus = dialog.ownerDocument.activeElement;
+
+        if (body.contains(focus)) {
+            focus.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+    });
+
+    observer.observe(dialog);
+
+    for (const child of dialog.children) {
+        observer.observe(child);
+    }
+
+    return observer;
+}
+
 export function openEditor({
     document,
     settings,
@@ -50,6 +81,8 @@ export function openEditor({
     renderTransfer,
     initialPage = 'filters',
     notice = '',
+    saveUnavailable = false,
+    onReload,
     onDismissNotice,
     previous,
 }) {
@@ -64,11 +97,15 @@ export function openEditor({
     const summary = element('span', 'aff-summary');
     const preview = element('div', 'aff-preview', count, summary);
     const error = element('div', 'aff-error');
+    const conflict = element('div', 'aff-conflict');
+    const reload = button('Discard draft & reload', onReload, 'aff-link aff-reload');
     const reset = button('Reset filters', resetDraft, 'aff-link');
     const cancel = button('Cancel', close, 'aff-cancel');
     const apply = button('Apply', save, 'aff-primary');
     const pages = { filters: 'Filters', preferences: 'Preferences' };
+    const blankNotice = !saveUnavailable && hasBlankKeywords(settings);
     let draft = copySettings(settings);
+    let layout;
     let beforeReview;
     let review;
     let currentPage;
@@ -86,15 +123,27 @@ export function openEditor({
         }
 
         const rules = currentRules();
-        const cards = Array.from(getCards());
         const hide = createRuleFilter(rules);
-        const visible = cards.filter(card => !hide(card)).length;
-        const search = rules && cards.length && visible < draft.targetLoadCount && canLoadMore();
-        const noMatches = rules?.groups.length && (rules.mode === 'only' ? !visible : visible === cards.length);
+        const loaded = new Set();
+        const shown = new Set();
+
+        for (const card of getCards()) {
+            const key = activityKey(card);
+
+            loaded.add(key);
+
+            if (!hide(card)) {
+                shown.add(key);
+            }
+        }
+
+        const visible = shown.size;
+        const search = rules && loaded.size && visible < draft.targetLoadCount && canLoadMore();
+        const noMatches = rules?.groups.length && (rules.mode === 'only' ? !visible : visible === loaded.size);
         const result = search ? ' so far' : noMatches ? ' · No matches' : !visible ? ' · None visible' : '';
 
-        showText(apply, search ? 'Apply & search' : 'Apply');
-        showText(count, cards.length ? `${visible} of ${cards.length} visible${result}` : 'No activities loaded');
+        showText(apply, saveUnavailable ? 'Saving unavailable' : search ? 'Apply & search' : 'Apply');
+        showText(count, loaded.size ? `${visible} of ${loaded.size} visible${result}` : 'No activities loaded');
         showText(summary, ruleSummary(rules));
     }
 
@@ -105,11 +154,16 @@ export function openEditor({
 
         const incomplete = !!draftProblem(draft, currentRules());
 
-        apply.disabled = currentPage === 'transfer' && !review;
+        apply.disabled = saveUnavailable || reload.isConnected || (currentPage === 'transfer' && !review);
         preview.hidden = incomplete;
+
         showText(error, '');
 
-        if (incomplete) {
+        if (blankNotice) {
+            banner.hidden = !!review || !hasBlankKeywords(draft);
+        }
+
+        if (incomplete && !saveUnavailable) {
             showText(apply, 'Apply');
         }
 
@@ -127,13 +181,26 @@ export function openEditor({
         }
 
         closed = true;
+        layout?.disconnect();
         disposeTransfer?.();
         dialog.close?.();
         dialog.remove();
-        const focus = previousFocus?.isConnected ? previousFocus : document.querySelector('.aff-open');
+        const focus = previousFocus?.isConnected && previousFocus !== document.body ? previousFocus : document.querySelector('.aff-open');
 
         focus?.focus();
         onClose?.();
+    }
+
+    function focusProblem(problem) {
+        if (currentPage !== problem.page) {
+            showPage(problem.page);
+        }
+
+        showText(error, problem.message);
+        const fields = Array.from(body.querySelectorAll(problem.field));
+        const field = fields.find(input => !input.value.trim()) ?? fields[0];
+
+        field?.focus();
     }
 
     async function save() {
@@ -144,15 +211,7 @@ export function openEditor({
         const problem = draftProblem(draft, currentRules());
 
         if (problem) {
-            if (currentPage !== problem.page) {
-                showPage(problem.page);
-            }
-
-            showText(error, problem.message);
-            const fields = Array.from(body.querySelectorAll(problem.field));
-            const field = fields.find(input => !input.value) ?? fields[0];
-
-            field?.focus();
+            focusProblem(problem);
 
             return;
         }
@@ -169,8 +228,15 @@ export function openEditor({
             dialog.inert = false;
 
             if (!closed) {
-                showText(error, problem.message);
-                apply.focus();
+                if (problem instanceof SettingsConflictError) {
+                    apply.disabled = true;
+                    conflict.append(problem.message, ' ', reload);
+                    conflict.tabIndex = -1;
+                    conflict.focus();
+                } else {
+                    showText(error, problem.message);
+                    apply.focus();
+                }
             }
         }
     }
@@ -235,7 +301,7 @@ export function openEditor({
         target.type = 'number';
         target.min = '1';
         target.step = '1';
-        target.value = draft.targetLoadCount;
+        target.value = Number.isNaN(draft.targetLoadCount) ? '' : draft.targetLoadCount;
 
         target.oninput = () => {
             draft.targetLoadCount = target.valueAsNumber;
@@ -248,8 +314,13 @@ export function openEditor({
         body.append(feeds, element('section', '', minimum, help));
     }
 
+    function openReview() {
+        showPage('transfer');
+        body.querySelector('.aff-review h3').focus();
+    }
+
     function replaceDraft(value, source = true) {
-        validateSettings(value);
+        validateSettings(value, { allowBlankKeywords: true });
         beforeReview ??= draft;
         review = source;
         draft = copySettings(value);
@@ -257,9 +328,8 @@ export function openEditor({
     }
 
     function reviewPrevious() {
-        banner.remove();
         replaceDraft(previous, { label: 'previous settings', warnings: [], recovery: true });
-        showPage('transfer');
+        openReview();
     }
 
     function showPage(name) {
@@ -269,6 +339,8 @@ export function openEditor({
         body.replaceChildren();
         body.scrollTop = 0;
         body.setAttribute('aria-labelledby', `aff-tab-${name}`);
+
+        banner.hidden = !!review?.recovery;
         banner.querySelector('.aff-restore')?.toggleAttribute('hidden', name === 'transfer' || !!review);
 
         for (const tab of tabs.children) {
@@ -289,9 +361,16 @@ export function openEditor({
             disposeTransfer = renderTransfer({
                 container: body,
                 getDraft: () => copySettings(draft),
+                problem: draftProblem(draft, currentRules()),
+                focusProblem,
+                openReview,
                 review,
                 replaceDraft,
                 reviewPrevious: previous ? reviewPrevious : null,
+                clearBlankKeywords() {
+                    removeBlankKeywords(draft);
+                    openReview();
+                },
                 discardReview() {
                     draft = beforeReview;
                     beforeReview = null;
@@ -322,6 +401,7 @@ export function openEditor({
     body.setAttribute('role', 'tabpanel');
     preview.setAttribute('role', 'status');
     error.setAttribute('role', 'alert');
+    conflict.setAttribute('role', 'alert');
 
     for (const [name, text] of Object.entries(pages)) {
         const tab = button(text, () => showPage(name));
@@ -363,7 +443,7 @@ export function openEditor({
 
     const title = element('div', '', heading, element('div', 'aff-hint', feedLabels[feedName] ?? 'Shared defaults'));
     const header = element('header', '', filtersIcon(document), title, button('×', close, 'aff-remove', 'Close filters'));
-    const footer = element('footer', '', error, preview, element('div', 'aff-actions', reset, cancel, apply));
+    const footer = element('footer', '', conflict, error, preview, element('div', 'aff-actions', reset, cancel, apply));
 
     dialog.append(header, tabs);
 
@@ -374,11 +454,19 @@ export function openEditor({
             banner.append(button('Review recovery copy', reviewPrevious, 'aff-link aff-restore'));
         }
 
-        banner.append(button('Dismiss', () => {
-            banner.remove();
-            onDismissNotice?.();
-            tabs.querySelector('[aria-selected="true"]').focus();
-        }, 'aff-link aff-dismiss'));
+        if (blankNotice) {
+            banner.append(button('Remove blank keywords', () => {
+                removeBlankKeywords(draft);
+                showPage(currentPage);
+                tabs.querySelector('[aria-selected="true"]').focus();
+            }, 'aff-link aff-remove-blank-keywords'));
+        } else if (!saveUnavailable) {
+            banner.append(button('Dismiss', () => {
+                banner.remove();
+                onDismissNotice?.();
+                tabs.querySelector('[aria-selected="true"]').focus();
+            }, 'aff-link aff-dismiss'));
+        }
 
         dialog.append(banner);
     }
@@ -393,7 +481,8 @@ export function openEditor({
         dialog.open = true;
     }
 
+    layout = watchLayout(dialog, body);
     tabs.querySelector('[aria-selected="true"]').focus();
 
-    return { refresh: previewCards, close, dialog };
+    return { refresh: previewCards, close, dialog, reviewPrevious };
 }
