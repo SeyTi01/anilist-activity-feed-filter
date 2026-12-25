@@ -86,6 +86,7 @@ export function watchFeed(window, settings, {
     let controls;
     let style;
     let loader;
+    let previousTrigger;
     let toggle;
     let view;
     let paused = false;
@@ -189,7 +190,7 @@ export function watchFeed(window, settings, {
         configure();
     }
 
-    function configure(previousTrigger) {
+    function configure() {
         stopFiltering();
 
         if (!feed) {
@@ -207,9 +208,14 @@ export function watchFeed(window, settings, {
             loader = new FeedLoader(feed, settings.targetLoadCount, prompt, isCurrent, previousTrigger);
             filter(cards());
         }
+
+        previousTrigger = null;
     }
 
     function releaseFeed(leaving) {
+        // The feed can disappear for a render while its adjacent scroller stays mounted.
+        previousTrigger = !leaving && loader?.trigger?.isConnected ? loader.trigger : null;
+
         if (leaving) {
             onLeave?.();
             paused = false;
@@ -226,7 +232,6 @@ export function watchFeed(window, settings, {
 
     function replaceFeed(nextPath, next) {
         const leaving = path !== nextPath;
-        const previousTrigger = !leaving && loader?.trigger;
         const restoreFocus = !leaving && prompt.hasFocus(next);
 
         if (feed || (path && leaving)) {
@@ -245,7 +250,7 @@ export function watchFeed(window, settings, {
             });
         }
 
-        configure(previousTrigger);
+        configure();
 
         if (restoreFocus) {
             focusControls();
@@ -263,6 +268,10 @@ export function watchFeed(window, settings, {
         }
 
         if (!feed) {
+            if (!previousTrigger?.isConnected) {
+                previousTrigger = null;
+            }
+
             return;
         }
 

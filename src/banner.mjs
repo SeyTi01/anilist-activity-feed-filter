@@ -18,12 +18,20 @@ export function createBanner({ view }, { onOpen, onDismiss }) {
         return element.isConnected && element.contains(control);
     }
 
+    function bind(button, action) {
+        button.onclick = (event) => {
+            if (hasAction(button)) {
+                action(event);
+            }
+        };
+    }
+
     function showSetup() {
         const { fragment, configure, importSettings, later } = view('setup');
 
-        configure.onclick = () => onOpen();
-        importSettings.onclick = () => onOpen('transfer');
-        later.onclick = () => dismiss(later.title);
+        bind(configure, () => onOpen());
+        bind(importSettings, () => onOpen('transfer'));
+        bind(later, () => dismiss(later.title));
         element.replaceChildren(fragment);
     }
 
@@ -32,8 +40,8 @@ export function createBanner({ view }, { onOpen, onDismiss }) {
 
         message.recover.textContent = needsReview ? 'Review previous settings' : 'Undo';
         message.recover.className = needsReview ? 'aff-review-previous' : 'aff-undo';
-        message.recover.onclick = onRecover;
-        message.dismiss.onclick = () => dismiss('Use Filters to reopen Import & export.');
+        bind(message.recover, onRecover);
+        bind(message.dismiss, () => dismiss('Use Filters to reopen Import & export.'));
         element.replaceChildren(message.fragment);
     }
 

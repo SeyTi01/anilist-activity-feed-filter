@@ -3,6 +3,29 @@ import { convertLegacy, defaultSettings, watchFeed } from '../src/index.mjs';
 import { activities, createEditorDom, createFeedDom, image, loadMore, markCopies, scroller, settings, textActivity } from './fixtures/index.mjs';
 
 describe('Feed lifecycle', () => {
+    it('ignores setup actions while the banner is off the page and re-enables them on remount', async () => {
+        const { get, feed, flush, dispose } = createEditorDom();
+
+        try {
+            const configure = get('.aff-configure');
+            const importSettings = get('.aff-import');
+            const later = get('.aff-later');
+
+            feed.remove();
+            await flush();
+            configure.click();
+            importSettings.click();
+            later.click();
+            expect(get('dialog')).to.be.null;
+            get('.scroller').before(feed);
+            await flush();
+            get('.aff-configure').click();
+            expect(get('dialog')).to.exist;
+        } finally {
+            dispose();
+        }
+    });
+
     it('releases cards, styles, listeners and timers before another configuration starts', async () => {
         const { window, get, feed, append, clock, dispose } = createFeedDom({ cards: activities.unliked });
 
@@ -81,6 +104,26 @@ describe('Loading the current batch', () => {
         clock.tick(200);
         expect(clicks).to.have.length(1);
         expect(get('.anilist-feed-cancel')).to.exist;
+    });
+
+    it('ignores the previous Load More button when an empty replacement mounts after a gap', async () => {
+        dom = createEditorDom({ initial: defaultSettings(), cards: activities.text });
+        const { get, feed, clock, clicks, flush } = dom;
+        const trigger = get('.scroller');
+
+        clock.tick(200);
+        feed.remove();
+        await flush();
+        trigger.before(feed.cloneNode(false));
+        await flush();
+        clock.tick(200);
+        expect(clicks).to.have.length(1);
+        expect(get('.aff-feed-status').textContent).to.include('Waiting for activities');
+        trigger.innerHTML = loadMore;
+        await flush();
+        clock.tick(200);
+        expect(clicks).to.have.length(2);
+        expect(clicks[1]).to.equal(get('.load-more'));
     });
 
     it('returns keyboard focus to the replacement Filters button when a remount ends a search', async () => {
@@ -488,6 +531,33 @@ describe('Loading the current batch', () => {
         expect(clicks).to.have.length(1);
         expect(clock.countTimers()).to.equal(0);
     });
+
+    for (const originalFirst of [true, false]) {
+        it('keeps waiting when the original gets its ID ' + (originalFirst ? 'before' : 'after') + ' a redraw', async () => {
+            dom = createEditorDom({ initial: defaultSettings(), cards: activities.text.repeat(2) });
+            const { get, feed, clock, clicks, flush } = dom;
+            const original = feed.firstElementChild;
+            const copy = original.cloneNode(true);
+
+            clock.tick(200);
+            get('.load-more').click();
+
+            if (originalFirst) {
+                markCopies([original, copy]);
+                feed.append(copy);
+            } else {
+                feed.append(copy);
+                markCopies([copy, original]);
+            }
+
+            await flush();
+            clock.tick(200);
+            expect(get('.aff-loading').textContent).to.include('0 of 2 found · new activities');
+            expect(clicks).to.have.length(1);
+            clock.tick(14800);
+            expect(get('.aff-feed-status').textContent).to.include('Loading timed out');
+        });
+    }
 
     for (const redraw of [false, true]) {
         it('counts unique new activity links when AniList ' + (redraw ? 'redraws' : 'repeats') + ' existing cards', async () => {

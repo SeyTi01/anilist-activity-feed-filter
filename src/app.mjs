@@ -130,10 +130,6 @@ export function initializeApp(window, manager = {}) {
         banner.showImport(needsReview, recover);
 
         async function recover({ currentTarget }) {
-            if (!banner.hasAction(currentTarget)) {
-                return;
-            }
-
             try {
                 if (needsReview) {
                     const snapshot = storage.readRecovery(imported, before);

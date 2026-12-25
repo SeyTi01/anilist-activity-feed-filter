@@ -47,7 +47,7 @@ export class ActivityBatches {
         this.previousView = previousView?.cards;
         this.cards = new WeakMap();
         this.entries = new Set();
-        this.firstBatch = new Map();
+        this.byId = new Map();
         this.batch = 0;
     }
 
@@ -59,34 +59,39 @@ export class ActivityBatches {
         return this.entries.size > 0;
     }
 
-    recordCard(entry) {
+    recordCard(entry, arrivals) {
         // AniList switches the active tab before clearing the previous page.
         const stale = this.previousView?.get(entry);
         const key = activityKey(entry);
 
         if (stale && (stale.key === key || stale.key === entry)) {
-            return false;
+            return;
         }
 
         const previous = this.cards.get(entry);
-        const fresh = !previous || (previous.key !== entry && previous.key !== key);
-        const known = this.firstBatch.get(key);
-        const batch = known ?? (fresh ? this.batch : previous.batch);
+        const known = this.byId.get(key);
+        const activity = known ?? { key, batch: this.batch };
 
-        if (key !== entry) {
-            this.firstBatch.set(key, batch);
+        if (previous?.key === entry) {
+            // A redraw can get its ID before the original. All copies share the earliest batch.
+            activity.batch = Math.min(activity.batch, previous.batch);
+            arrivals.delete(key);
+        } else if (!known) {
+            arrivals.add(key);
         }
 
-        this.cards.set(entry, { key, batch });
+        if (key !== entry) {
+            this.byId.set(key, activity);
+        }
+
+        this.cards.set(entry, activity);
         this.previousView?.delete(entry);
         this.entries.add(entry);
-
-        return fresh && known === undefined;
     }
 
     update(feed, entries, removed) {
+        const arrivals = new Set();
         let changed = removed;
-        let arrived = false;
 
         if (removed) {
             pruneEntries(feed, this.entries);
@@ -94,13 +99,10 @@ export class ActivityBatches {
 
         for (const entry of entries) {
             changed = true;
-
-            if (this.recordCard(entry)) {
-                arrived = true;
-            }
+            this.recordCard(entry, arrivals);
         }
 
-        return { changed, arrived };
+        return { changed, arrived: arrivals.size > 0 };
     }
 
     counts(target) {
