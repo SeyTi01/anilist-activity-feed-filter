@@ -1,0 +1,41 @@
+<template id="activity-card">
+    <div class="activity-entry">
+        <div class="wrap">
+            <div class="time" data-ref="time">1 minute ago</div>
+            <div class="actions">
+                <div class="action replies"><span class="count" data-ref="replies"></span></div>
+                <div class="action likes">
+                    <div class="like-wrap activity">
+                        <div class="users"></div>
+                        <div class="button"><span class="count" data-ref="likes"></span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="reply-wrap"></div>
+    </div>
+</template>
+
+<template id="activity-list">
+    <div class="list">
+        <a class="cover"></a>
+        <div class="details">
+            <a class="name"></a>
+            <div class="status" data-ref="status"><a class="title" data-ref="title"></a></div>
+            <a class="avatar"></a>
+        </div>
+    </div>
+</template>
+
+<template id="activity-text">
+    <div class="text">
+        <div class="header"><a class="avatar"></a><a class="name"></a></div>
+        <div class="activity-markdown">
+            <div class="markdown" data-ref="markdown"></div>
+        </div>
+    </div>
+</template>
+
+<template id="activity-youtube">
+    <p><lite-youtube class="youtube" videoid="example"><button type="button"></button></lite-youtube></p>
+</template>

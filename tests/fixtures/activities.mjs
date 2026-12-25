@@ -1,48 +1,17 @@
-function count(value) {
-    return value ? `<span class="count">${value}</span>` : '';
+import { JSDOM } from 'jsdom';
+import { createUi } from '../../src/dom.mjs';
+import { createActivityCards } from './cards.mjs';
+import templates from './cards.html';
+
+const ui = createUi(JSDOM.fragment('').ownerDocument, templates);
+const cards = createActivityCards(ui);
+
+function listActivity(title, options) {
+    return cards.listActivity(title, options).outerHTML;
 }
 
-function activityCard(type, content, { replies = 1, likes = 1 } = {}) {
-    return `<div class="activity-entry activity-${type}">
-        <div class="wrap">
-            ${content}
-            <div class="time">1 minute ago</div>
-            <div class="actions">
-                <div class="action replies">${count(replies)}</div>
-                <div class="action likes">
-                    <div class="like-wrap activity">
-                        <div class="users"></div>
-                        <div class="button">${count(likes)}</div>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <div class="reply-wrap"></div>
-    </div>`;
-}
-
-function listActivity(title, { manga = false, ...counts } = {}) {
-    const status = manga ? 'Read chapter 1 of' : 'Watched episode 1 of';
-
-    return activityCard(manga ? 'manga_list' : 'anime_list', `
-        <div class="list">
-            <a class="cover"></a>
-            <div class="details">
-                <a class="name">Example</a>
-                <div class="status">${status} <a class="title">${title}</a></div>
-                <a class="avatar"></a>
-            </div>
-        </div>`, counts);
-}
-
-function textActivity(markdown, { message = false, ...counts } = {}) {
-    return activityCard(message ? 'message' : 'text', `
-        <div class="text">
-            <div class="header"><a class="avatar"></a><a class="name">Example</a></div>
-            <div class="activity-markdown">
-                <div class="markdown">${markdown}</div>
-            </div>
-        </div>`, counts);
+function textActivity(markdown, options) {
+    return cards.textActivity(JSDOM.fragment(markdown), options).outerHTML;
 }
 
 function markCopies(cards, id = '123') {
@@ -53,7 +22,7 @@ function markCopies(cards, id = '123') {
 
 const image = '<p><img src="https://example.org/still.png" alt=""></p>';
 const video = '<center><video muted loop autoplay controls><source src="https://example.org/clip.webm"></video></center>';
-const youtube = '<p><lite-youtube class="youtube" videoid="example"><button type="button"></button></lite-youtube></p>';
+const youtube = ui.view('activity-youtube').root.outerHTML;
 
 const activities = {
     unliked: listActivity('Example anime', { likes: 0 }),

@@ -6,7 +6,7 @@ import { ruleSummary } from '../src/editor/ruleDescriptions.mjs';
 import { createRuleFilter } from '../src/filter.mjs';
 import { defaultSettings, effectiveRules, feedSettingsChanged } from '../src/settings.mjs';
 import { createLoadingPrompt } from '../src/ui.mjs';
-import { listActivity, textActivity, youtube } from '../tests/fixtures/activities.mjs';
+import { createActivityCards } from '../tests/fixtures/cards.mjs';
 
 async function loadTemplate(path) {
     const response = await fetch(new URL(path, import.meta.url));
@@ -23,10 +23,12 @@ const templates = await Promise.all([
     loadTemplate('../src/editor/editor.html'),
     loadTemplate('../src/editor/rules.html'),
     loadTemplate('../src/editor/transfer.html'),
+    loadTemplate('../tests/fixtures/cards.html'),
     loadTemplate('./demo.html'),
 ]);
 
 const ui = createUi(document, ...templates);
+const samples = sampleCards();
 const route = document.querySelector('#demo-feed');
 const feed = document.querySelector('.activity-feed');
 const prompt = document.querySelector('#demo-prompt');
@@ -60,33 +62,30 @@ function getCards() {
     return feed.querySelectorAll('.activity-entry');
 }
 
+function sampleCards() {
+    const { listActivity, textActivity } = createActivityCards(ui);
+    const { still, gif } = ui.view('sample-images');
+    const youtube = ui.view('activity-youtube').root;
+    const cards = [
+        listActivity('Cowboy Bebop', { name: 'Kira', replies: 0, likes: 3 }),
+        textActivity('That opening theme is unforgettable.', { name: 'Ren', replies: 4, likes: 6 }),
+        textActivity(['A favorite frame from episode 1.', still], { name: 'Mika', replies: 2, likes: 0 }),
+        listActivity('Cowboy Bebop', { name: 'Ari', manga: true, replies: 0, likes: 0 }),
+        textActivity([youtube, 'Opening theme live'], { name: 'Sam', replies: 2 }),
+        textActivity(['A GIF from the opening.', gif], { name: 'Yuki', replies: 0 }),
+    ];
+
+    cards.forEach((card, index) => {
+        card.querySelector('.time').textContent = `${index * 5 + 2} minutes ago`;
+    });
+
+    return cards;
+}
+
 function drawCards() {
-    if (empty.checked) {
-        feed.textContent = 'No activities yet.';
-    } else {
-        const sample = [
-            listActivity('Cowboy Bebop', { replies: 0, likes: 3 }),
-            textActivity('That opening theme is unforgettable.', { replies: 4, likes: 6 }),
-            textActivity('A favorite frame from episode 1.', { replies: 2, likes: 0 }),
-            listActivity('Cowboy Bebop', { manga: true, replies: 0, likes: 0 }),
-            textActivity(youtube + 'Opening theme live', { replies: 2 }),
-            textActivity('A GIF from the opening.', { replies: 0 }),
-        ];
+    const cards = empty.checked ? ['No activities yet.'] : samples;
 
-        feed.innerHTML = sample.join('');
-        const cards = getCards();
-        const { still, gif } = ui.view('sample-images');
-
-        cards[2].querySelector('.markdown').append(still);
-        cards[5].querySelector('.markdown').append(gif);
-        const names = ['Kira', 'Ren', 'Mika', 'Ari', 'Sam', 'Yuki'];
-
-        cards.forEach((card, index) => {
-            card.querySelector('.name').textContent = names[index];
-            card.querySelector('.time').textContent = `${index * 5 + 2} minutes ago`;
-        });
-    }
-
+    feed.replaceChildren(...cards);
     update();
 }
 
