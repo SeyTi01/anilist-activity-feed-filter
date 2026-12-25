@@ -1,7 +1,7 @@
 import { expect } from 'chai';
 import { resolveObjectURL } from 'node:buffer';
 import { defaultSettings, exportPreferences, setFeedMode } from '../src/index.mjs';
-import { activities, createEditorDom, createManager, settings } from './fixtures/index.mjs';
+import { activities, createEditorDom, createManager, feedHeading, settings } from './fixtures/index.mjs';
 
 async function chooseFile({ window, get, flush }, source, name = 'settings.txt', selector = '.aff-file') {
     const prototype = window.HTMLInputElement.prototype;
@@ -68,7 +68,7 @@ describe('Setup, import review and recovery', () => {
     afterEach(() => dom.dispose());
 
     it('dismisses setup across feed replacements without writing defaults or starting a load', async () => {
-        dom = createEditorDom({ cards: '<h2 class="section-header">Activity</h2>' + activities.text });
+        dom = createEditorDom({ cards: feedHeading + activities.text });
         const { all, feed, get, flush, manager, clicks, clock } = dom;
 
         feed.replaceWith(feed.cloneNode(true));

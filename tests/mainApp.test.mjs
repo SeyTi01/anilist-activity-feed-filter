@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import { convertLegacy, initializeApp } from '../src/index.mjs';
-import { activities, image, listActivity, textActivity, video, youtube, loadMore, scroller, settings, createFeedDom, createManager } from './fixtures/index.mjs';
+import { activities, image, listActivity, textActivity, video, youtube, emptyScroller, loadMore, scroller, settings, createFeedDom, createManager } from './fixtures/index.mjs';
 
 const { uncommented: liked, unliked } = activities;
 
@@ -171,16 +171,14 @@ describe('initializeApp', () => {
 
         for (let i = 0; i < 3; i++) {
             document.body.append(document.createElement('aside'));
-            await flush();
-            clock.tick(200);
+            await flush({ tick: 200 });
         }
 
         expect(clicks).to.have.length(1);
         expect(scrolls).to.equal(0);
         clock.tick(15000);
         expect(cancelButton()).to.be.null;
-        await append(unliked);
-        clock.tick(200);
+        await append(unliked, { tick: 200 });
         expect(clicks).to.have.length(1);
     });
 
@@ -189,8 +187,7 @@ describe('initializeApp', () => {
         clock.tick(200);
         document.querySelector('.load-more').click();
         feed.querySelector('.markdown').innerHTML = image;
-        await flush();
-        clock.tick(200);
+        await flush({ tick: 200 });
 
         expect(visibleCards()).to.have.length(1);
         expect(clicks).to.have.length(1);
@@ -204,8 +201,7 @@ describe('initializeApp', () => {
         markdown.textContent = 'Loading image';
         await flush();
         markdown.innerHTML = image;
-        await flush();
-        clock.tick(200);
+        await flush({ tick: 200 });
         expect(clicks).to.have.length(1);
         expect(document.querySelector('.aff-loading').textContent).to.include('1 of 2 found');
     });
@@ -219,12 +215,10 @@ describe('initializeApp', () => {
         await flush();
         markdown.innerHTML = image;
         await flush();
-        await append(activities.images);
-        clock.tick(200);
+        await append(activities.images, { tick: 200 });
         expect(clicks).to.have.length(2);
         expect(document.querySelector('.aff-loading').textContent).to.include('1 of 2 found');
-        await append(activities.text);
-        clock.tick(200);
+        await append(activities.text, { tick: 200 });
         expect(clicks).to.have.length(2);
         expect(cancelButton()).to.be.null;
     });
@@ -253,12 +247,10 @@ describe('initializeApp', () => {
         document.querySelector('.scroller').replaceChildren();
         await append(liked);
         feed.firstElementChild.append(document.createElement('div'));
-        await flush();
-        clock.tick(200);
+        await flush({ tick: 200 });
         expect(scrolls).to.equal(1);
         document.querySelector('.scroller').innerHTML = loadMore;
-        await append(liked);
-        clock.tick(200);
+        await append(liked, { tick: 200 });
         expect(clicks).to.have.length(1);
         expect(cancelButton()).to.be.null;
         expect(clock.countTimers()).to.equal(0);
@@ -270,8 +262,7 @@ describe('initializeApp', () => {
         expect(clicks).to.deep.equal([feed.querySelector('.load-more')]);
         cancelButton().click();
         document.querySelector('aside .load-more').click();
-        await append(unliked);
-        clock.tick(200);
+        await append(unliked, { tick: 200 });
         expect(clicks).to.have.length(2);
         expect(clock.countTimers()).to.equal(0);
     });
@@ -285,16 +276,14 @@ describe('initializeApp', () => {
         const cancel = cancelButton();
 
         cancel.click();
-        await append(unliked);
-        clock.tick(200);
+        await append(unliked, { tick: 200 });
         expect(visibleCards()).to.have.length(2);
         expect(clicks).to.have.length(1);
         load.click();
         expect(document.querySelectorAll('.aff-loading')).to.have.length(1);
         expect(cancelButton()).to.exist;
         cancel.click();
-        await append(unliked);
-        clock.tick(200);
+        await append(unliked, { tick: 200 });
         expect(clicks).to.have.length(3);
     });
 
@@ -302,8 +291,7 @@ describe('initializeApp', () => {
         start();
         document.querySelector('.load-more').click();
         cancelButton().click();
-        await append(unliked);
-        clock.tick(200);
+        await append(unliked, { tick: 200 });
         expect(visibleCards()).to.be.empty;
         expect(clicks).to.have.length(1);
         expect(clock.countTimers()).to.equal(0);
@@ -313,8 +301,7 @@ describe('initializeApp', () => {
         start();
         document.querySelector('.load-more').click();
         clock.tick(15000);
-        await append(unliked);
-        clock.tick(200);
+        await append(unliked, { tick: 200 });
         expect(clicks).to.have.length(1);
         expect(clock.countTimers()).to.equal(0);
     });
@@ -334,8 +321,7 @@ describe('initializeApp', () => {
         expect(old.querySelector('[data-anilist-feed-filtered]')).to.be.null;
         expect(detached.hasAttribute('data-anilist-feed-filtered')).to.be.false;
         expect(clock.countTimers()).to.equal(0);
-        await append(liked + liked);
-        clock.tick(200);
+        await append(liked + liked, { tick: 200 });
         expect(clicks).to.have.length(1);
     });
 
@@ -351,7 +337,7 @@ describe('initializeApp', () => {
         start({
             route: '/anime/1/Cowboy-Bebop/social',
             remove: { uncommented: true },
-            cards: activities.text + '<div class="scroller"></div>',
+            cards: activities.text + emptyScroller,
             after: '<aside>' + scroller + '</aside>',
         });
 
@@ -372,8 +358,7 @@ describe('initializeApp', () => {
         expect(clicks).to.be.empty;
         expect(document.activeElement).to.equal(cancelButton());
         expect(document.querySelector('.aff-loading').textContent).to.include('1 of 2 found');
-        await append(activities.text + activities.uncommented);
-        clock.tick(200);
+        await append(activities.text + activities.uncommented, { tick: 200 });
         expect(visibleCards()).to.deep.equal([first, feed.lastElementChild.previousElementSibling]);
         expect(scrolls).to.equal(11);
         expect(continueButton()).to.be.null;
@@ -396,8 +381,7 @@ describe('initializeApp', () => {
         continueButton().click();
         expect(clicks).to.have.length(21);
         cancelButton().click();
-        await append(unliked);
-        clock.tick(200);
+        await append(unliked, { tick: 200 });
         expect(clicks).to.have.length(21);
         expect(continueButton()).to.be.null;
         expect(clock.countTimers()).to.equal(0);
@@ -409,8 +393,7 @@ describe('initializeApp', () => {
         continueButton().click();
         clock.tick(15000);
         expect(cancelButton()).to.be.null;
-        await append(unliked);
-        clock.tick(200);
+        await append(unliked, { tick: 200 });
         expect(continueButton()).to.be.null;
         expect(clicks).to.have.length(11);
     });

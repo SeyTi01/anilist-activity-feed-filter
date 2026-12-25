@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import { defaultSettings } from '../src/settings.mjs';
-import { activities, createEditorDom, image, markCopies, textActivity } from './fixtures/index.mjs';
+import { activities, createEditorDom, feedHeading, image, markCopies, textActivity } from './fixtures/index.mjs';
 
 describe('In-feed filter editor', () => {
     let dom;
@@ -236,8 +236,7 @@ describe('In-feed filter editor', () => {
         clock.tick(200);
         expect(clicks).to.have.length(1);
         expect(get('.aff-loading [role="status"]').textContent).to.include('1 of 3 found');
-        await dom.append(activities.images);
-        clock.tick(200);
+        await dom.append(activities.images, { tick: 200 });
         expect(get('.aff-loading [role="status"]').textContent).to.include('2 of 3 found');
         get('.anilist-feed-cancel').click();
         expect(get('.aff-loading')).to.be.null;
@@ -452,7 +451,7 @@ describe('In-feed filter editor', () => {
     });
 
     it('keeps setup announcements and restored focus on the active feed when other controls remain on the page', async () => {
-        dom = createEditorDom({ cards: '<h2 class="section-header">Activity</h2>' + activities.text });
+        dom = createEditorDom({ cards: feedHeading + activities.text });
         const { document, feed, get, flush } = dom;
         const other = get('.aff-controls').cloneNode(true);
         const open = feed.querySelector('.aff-open');

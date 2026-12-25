@@ -179,8 +179,7 @@ describe('Choosing filters for each feed', () => {
         change('[aria-label="User profiles"]', 'custom');
         await apply();
         expect(get('.aff-loading').textContent).to.include('0 of 2 found · new');
-        await dom.append(activities.text);
-        clock.tick(200);
+        await dom.append(activities.text, { tick: 200 });
         expect(clicks).to.have.length(2);
         expect(get('.aff-loading').textContent).to.include('1 of 2 found · new');
         get('.anilist-feed-cancel').click();
@@ -332,8 +331,7 @@ describe('Choosing filters for each feed', () => {
         expect(visibleCards()).to.have.length(1);
         expect(clock.countTimers()).to.equal(0);
         expect(get('.anilist-feed-cancel, .anilist-feed-limit')).to.be.null;
-        await dom.append(activities.uncommented);
-        clock.tick(200);
+        await dom.append(activities.uncommented, { tick: 200 });
         expect(dom.clicks).to.have.length(1);
         expect(visibleCards()).to.have.length(2);
 
@@ -381,15 +379,12 @@ describe('Choosing filters for each feed', () => {
         expect(manager.storage.read().settings.targetLoadCount).to.equal(3);
         clock.tick(200);
         expect(clicks).to.have.length(1);
-        await dom.append(activities.text + activities.uncommented);
-        clock.tick(200);
+        await dom.append(activities.text + activities.uncommented, { tick: 200 });
         expect(clock.countTimers()).to.equal(0);
         get('.load-more').click();
-        await dom.append(activities.text + activities.text);
-        clock.tick(200);
+        await dom.append(activities.text + activities.text, { tick: 200 });
         expect(clicks).to.have.length(3);
-        await dom.append(activities.text);
-        clock.tick(200);
+        await dom.append(activities.text, { tick: 200 });
         expect(clock.countTimers()).to.equal(0);
         expect(clicks).to.have.length(3);
     });

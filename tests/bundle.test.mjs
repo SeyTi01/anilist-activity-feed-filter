@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import pkg from '../package.json' with { type: 'json' };
 import { defaultSettings } from '../src/index.mjs';
-import { activities, createFeedDom, createManager, pasteBackup } from './fixtures/index.mjs';
+import { activities, feedHeading, createFeedDom, createManager, pasteBackup } from './fixtures/index.mjs';
 
 const script = fs.readFileSync(path.join(import.meta.dirname, '../out/activityFeedFilter.user.js'), 'utf8');
 
@@ -89,7 +89,7 @@ describe('Bundled userscript', () => {
     });
 
     it('does not register competing observers if two managers run the same bundle', async () => {
-        const cards = '<h2 class="section-header">Recent activity</h2>' + activities.text;
+        const cards = feedHeading + activities.text;
         const { window, all, observers, clock } = runBundle({ cards });
         const count = observers.length;
 

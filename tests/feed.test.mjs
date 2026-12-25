@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import { convertLegacy, defaultSettings, watchFeed } from '../src/index.mjs';
-import { activities, createEditorDom, createFeedDom, image, loadMore, markCopies, scroller, settings, textActivity } from './fixtures/index.mjs';
+import { activities, feedHeading, createEditorDom, createFeedDom, image, emptyScroller, loadMore, markCopies, scroller, settings, textActivity } from './fixtures/index.mjs';
 
 describe('Feed lifecycle', () => {
     it('ignores setup actions while the banner is off the page and re-enables them on remount', async () => {
@@ -72,7 +72,7 @@ describe('Loading the current batch', () => {
     afterEach(() => dom.dispose());
 
     it('waits on an empty native scroller and starts only when a Load More button appears', async () => {
-        dom = createEditorDom({ initial: defaultSettings(), after: '<div class="scroller"></div>' });
+        dom = createEditorDom({ initial: defaultSettings(), after: emptyScroller });
         const { get, window, clicks, clock, flush } = dom;
         let scrolls = 0;
 
@@ -81,8 +81,7 @@ describe('Loading the current batch', () => {
         expect(scrolls).to.equal(0);
         expect(get('.aff-feed-status').textContent).to.include('Waiting for activities');
         get('.scroller').innerHTML = loadMore;
-        await flush();
-        clock.tick(200);
+        await flush({ tick: 200 });
         expect(clicks).to.have.length(1);
         expect(get('.aff-feed-status')).to.be.null;
         expect(get('.aff-loading').textContent).to.include('0 of 2 found · total activities');
@@ -115,13 +114,11 @@ describe('Loading the current batch', () => {
         feed.remove();
         await flush();
         trigger.before(feed.cloneNode(false));
-        await flush();
-        clock.tick(200);
+        await flush({ tick: 200 });
         expect(clicks).to.have.length(1);
         expect(get('.aff-feed-status').textContent).to.include('Waiting for activities');
         trigger.innerHTML = loadMore;
-        await flush();
-        clock.tick(200);
+        await flush({ tick: 200 });
         expect(clicks).to.have.length(2);
         expect(clicks[1]).to.equal(get('.load-more'));
     });
@@ -142,7 +139,7 @@ describe('Loading the current batch', () => {
 
     it('replaces cloned results and restores focus to the new feed controls', async () => {
         const initial = defaultSettings();
-        const cards = '<h2 class="section-header">Recent activity</h2>' + activities.uncommented;
+        const cards = feedHeading + activities.uncommented;
 
         initial.shared.groups = [['uncommented']];
         dom = createEditorDom({ initial, cards, after: '' });
@@ -176,8 +173,7 @@ describe('Loading the current batch', () => {
         const retry = get('.aff-retry');
 
         feed.replaceWith(feed.cloneNode(true));
-        await flush();
-        clock.tick(200);
+        await flush({ tick: 200 });
         scroll.click();
         expect(scrolls).to.equal(0);
         get('.aff-scroll').click();
@@ -225,8 +221,7 @@ describe('Loading the current batch', () => {
 
         clock.tick(200);
         get('.load-more').click();
-        await append(activities.text);
-        clock.tick(200);
+        await append(activities.text, { tick: 200 });
         expect(clicks).to.have.length(2);
         get('.anilist-feed-cancel').focus();
         clock.tick(15000);
@@ -245,8 +240,7 @@ describe('Loading the current batch', () => {
         expect(get('.aff-feed-status')).to.be.null;
         expect(document.activeElement).to.equal(get('.anilist-feed-cancel'));
         expect(get('.aff-loading').textContent).to.include('1 of 2 found · new activities');
-        await append(activities.text);
-        clock.tick(200);
+        await append(activities.text, { tick: 200 });
         expect(get('.aff-loading, .aff-feed-status')).to.be.null;
         expect(document.activeElement).to.equal(get('.aff-open'));
         retry.click();
@@ -254,7 +248,7 @@ describe('Loading the current batch', () => {
     });
 
     it('keeps a manual search result near the native scroller without retriggering a search on a headed feed', async () => {
-        const cards = '<h2 class="section-header">Recent activity</h2>' + activities.text.repeat(2) + scroller;
+        const cards = feedHeading + activities.text.repeat(2) + scroller;
 
         dom = createEditorDom({ initial: defaultSettings(), cards, after: '' });
         const { get, all, clock, feed, clicks, flush } = dom;
@@ -269,8 +263,7 @@ describe('Loading the current batch', () => {
         get('.aff-retry').click();
         trigger.insertAdjacentHTML('beforebegin', activities.text);
         trigger.remove();
-        await flush();
-        clock.tick(200);
+        await flush({ tick: 200 });
         await flush();
         expect(feed.lastElementChild).to.equal(get('.aff-feed-status'));
         expect(get('.aff-feed-status').textContent).to.include('No more results').and.to.include('1 of 2 found · new activities');
@@ -297,8 +290,7 @@ describe('Loading the current batch', () => {
         dismiss.focus();
         dismiss.click();
         expect(document.activeElement).to.equal(get('.aff-open'));
-        await append(activities.uncommented);
-        clock.tick(200);
+        await append(activities.uncommented, { tick: 200 });
         expect(clicks).to.have.length(10);
         expect(get('.aff-loading')).to.be.null;
         expect(get('.aff-feed-status').textContent).to.include('All 12 loaded activities hidden');
@@ -328,21 +320,19 @@ describe('Loading the current batch', () => {
         expect(get('.aff-scroll')).to.be.null;
         expect(get('.anilist-feed-cancel')).to.exist;
         trigger.insertAdjacentHTML('beforebegin', activities.text);
-        await flush();
-        clock.tick(200);
+        await flush({ tick: 200 });
         expect(get('.aff-loading')).to.be.null;
         expect(clock.countTimers()).to.equal(0);
     });
 
     it('observes only the current parent view switch even when the feed has its own heading', async () => {
-        const cards = '<h2 class="section-header">Recent activity</h2>' + activities.text;
+        const cards = feedHeading + activities.text;
 
         dom = createEditorDom({ initial: defaultSettings(), cards });
         const { get, feed, clock, flush, document } = dom;
 
         feed.insertAdjacentHTML('beforebegin', viewHeader);
-        await flush();
-        clock.tick(200);
+        await flush({ tick: 200 });
         expect(get('.aff-loading')).to.exist;
         const old = get('.feed-type-toggle');
         const aside = document.createElement('aside');
@@ -388,13 +378,11 @@ describe('Loading the current batch', () => {
         selectView(get('.feed-type-toggle').lastElementChild);
         await flush();
         reused.dataset.activityId = '12';
-        await flush();
-        clock.tick(200);
+        await flush({ tick: 200 });
         expect(clicks).to.be.empty;
         removed.remove();
         reused.dataset.activityId = '13';
-        await flush();
-        clock.tick(200);
+        await flush({ tick: 200 });
         expect(clicks).to.have.length(1);
         expect(get('.aff-loading').textContent).to.include('1 of 2 found');
     });
@@ -420,16 +408,14 @@ describe('Loading the current batch', () => {
         emptyView();
         await flush();
         selectView(global);
-        await append(activities.text + scroller);
-        clock.tick(200);
+        await append(activities.text + scroller, { tick: 200 });
         expect(clicks).to.have.length(1);
         expect(get('.anilist-feed-cancel')).to.exist;
         selectView(self);
         await flush();
         expect(get('.aff-loading')).to.be.null;
         get('.markdown').textContent = 'Old Global card updated while Self is loading';
-        await flush();
-        clock.tick(200);
+        await flush({ tick: 200 });
         expect(clicks).to.have.length(1);
         emptyView();
         await flush();
@@ -438,8 +424,7 @@ describe('Loading the current batch', () => {
         expect(clock.countTimers()).to.equal(0);
         selectView(global);
         await flush();
-        await append(activities.text + scroller);
-        clock.tick(200);
+        await append(activities.text + scroller, { tick: 200 });
         expect(clicks).to.have.length(2);
     });
 
@@ -462,8 +447,7 @@ describe('Loading the current batch', () => {
 
             expect(get('.aff-loading')).to.be.null;
             feed.lastElementChild.querySelector('.markdown').innerHTML = image;
-            await flush();
-            clock.tick(200);
+            await flush({ tick: 200 });
             expect(clicks).to.have.length(manual ? 2 : 1);
             expect(get('.aff-loading').textContent).to.include('1 of 2 found');
         });
@@ -476,8 +460,7 @@ describe('Loading the current batch', () => {
 
             clock.tick(500);
             feed.insertAdjacentHTML('afterend', scroller);
-            await flush();
-            clock.tick(200);
+            await flush({ tick: 200 });
             expect(clicks).to.have.length(1);
 
             if (stop === 'cancel') {
@@ -531,8 +514,7 @@ describe('Loading the current batch', () => {
         const trigger = get('.scroller');
 
         feed.append(discussion(1), discussion(2));
-        await flush();
-        clock.tick(200);
+        await flush({ tick: 200 });
         get('.load-more').click();
         clock.tick(15000);
         feed.firstElementChild.replaceWith(discussion(1));
@@ -563,8 +545,7 @@ describe('Loading the current batch', () => {
         const { get, feed, clock, clicks, flush } = dom;
 
         feed.append(discussion(1), discussion(2));
-        await flush();
-        clock.tick(200);
+        await flush({ tick: 200 });
         get('.load-more').click();
         clock.tick(14900);
         feed.firstElementChild.replaceWith(discussion(1));
@@ -656,11 +637,10 @@ describe('Loading the current batch', () => {
     for (const redraw of [false, true]) {
         it('counts unique new activity links when AniList ' + (redraw ? 'redraws' : 'repeats') + ' existing cards', async () => {
             dom = createEditorDom({ initial: defaultSettings() });
-            const { get, feed, document, clock, clicks, flush } = dom;
+            const { get, feed, document, clicks, flush } = dom;
 
             feed.append(discussion(1), discussion(2));
-            await flush();
-            clock.tick(200);
+            await flush({ tick: 200 });
             document.body.append(get('.extras-dropdown'));
             await flush();
             get('.load-more').click();
@@ -672,13 +652,11 @@ describe('Loading the current batch', () => {
             }
 
             feed.append(discussion(3), discussion(3));
-            await flush();
-            clock.tick(200);
+            await flush({ tick: 200 });
             expect(clicks).to.have.length(2);
             expect(get('.aff-loading').textContent).to.include('1 of 2 found');
             feed.append(discussion(4));
-            await flush();
-            clock.tick(200);
+            await flush({ tick: 200 });
             expect(clicks).to.have.length(2);
             expect(get('.aff-loading')).to.be.null;
         });
@@ -699,8 +677,7 @@ describe('Loading the current batch', () => {
         clock.tick(200);
 
         markCopies(all('.activity-entry'));
-        await flush();
-        clock.tick(200);
+        await flush({ tick: 200 });
         expect(clicks).to.have.length(1);
     });
 
@@ -709,13 +686,12 @@ describe('Loading the current batch', () => {
 
         initial.shared.groups = [['uncommented']];
         dom = createEditorDom({ initial, cards: activities.text + activities.uncommented });
-        const { get, feed, clock, clicks, flush } = dom;
+        const { get, feed, clicks, flush } = dom;
         const moved = feed.lastElementChild;
 
         expect(moved.hasAttribute('data-anilist-feed-filtered')).to.be.true;
         get('.reply-wrap').append(moved);
-        await flush();
-        clock.tick(200);
+        await flush({ tick: 200 });
         expect(moved.hasAttribute('data-anilist-feed-filtered')).to.be.false;
         expect(clicks).to.have.length(1);
         expect(get('.aff-loading').textContent).to.include('1 of 2 found');
@@ -729,8 +705,7 @@ describe('Loading the current batch', () => {
         clock.tick(200);
         wrapper.remove();
         wrapper.replaceChildren();
-        await flush();
-        clock.tick(200);
+        await flush({ tick: 200 });
         expect(clicks).to.have.length(1);
         expect(get('.aff-loading').textContent).to.include('1 of 2 found');
     });

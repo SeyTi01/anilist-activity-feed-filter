@@ -1,8 +1,10 @@
 import { expect } from 'chai';
 import { withGlobal } from '@sinonjs/fake-timers';
 import { JSDOM } from 'jsdom';
-import { setImmediate as flush } from 'node:timers/promises';
+import { setImmediate } from 'node:timers/promises';
 
+export const feedHeading = '<h2 class="section-header">Recent activity</h2>';
+export const emptyScroller = '<div class="scroller"></div>';
 export const loadMore = '<div class="load-more">Load More</div>';
 export const scroller = `<div class="scroller">${loadMore}</div>`;
 
@@ -51,9 +53,19 @@ export function createFeedDom({ route = '/home', cards = '', after = scroller, r
         return element;
     }
 
-    async function append(cards) {
+    async function flush({ tick } = {}) {
+        // Deliver AniList's mutations before advancing the loader's fake clock.
+        await setImmediate();
+
+        if (tick !== undefined) {
+            clock.tick(tick);
+        }
+    }
+
+    function append(cards, timing) {
         get('.activity-feed').insertAdjacentHTML('beforeend', cards);
-        await flush();
+
+        return flush(timing);
     }
 
     function visibleCards() {
