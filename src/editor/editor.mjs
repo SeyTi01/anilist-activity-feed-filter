@@ -1,25 +1,9 @@
-import { createRuleFilter } from '../filter.mjs';
-import { activityKey } from '../loader.mjs';
-import { copySettings, defaultSettings, effectiveRules, hasActiveBlankKeyword, hasBlankKeywords, removeBlankKeywords, setFeedMode, validateSettings } from '../settings.mjs';
+import { canonical, copySettings, defaultSettings, effectiveRules, feedNames, hasActiveBlankKeyword, hasBlankKeywords, removeBlankKeywords, shouldRestartFeed, validateSettings } from '../settings.mjs';
 import { SettingsConflictError } from '../storage.mjs';
-import { elements, feedLabels, filtersIcon, modes } from './controls.mjs';
-import { ruleSummary, rulesForm } from './rules.mjs';
-
-function scopeText(settings, feedName) {
-    if (settings.feeds[feedName]?.mode === 'disabled') {
-        return 'Choose Default or Custom to filter this feed again.';
-    }
-
-    if (settings.feeds[feedName]?.mode === 'custom') {
-        return `Only changes ${feedLabels[feedName]}.`;
-    }
-
-    const names = Object.keys(feedLabels).filter(key => settings.feeds[key].mode === 'default');
-
-    return names.length
-        ? `Shared by ${new Intl.ListFormat('en').format(names.map(key => feedLabels[key]))}.`
-        : 'No feeds currently use the defaults.';
-}
+import { elements, feedLabels, filtersIcon } from './controls.mjs';
+import { changesText, feedSelect, preferencesForm, scopeText } from './preferences.mjs';
+import { createPreview } from './preview.mjs';
+import { rulesForm } from './rules.mjs';
 
 function draftProblem(settings, rules) {
     if (rules?.groups.some(group => group.includes(''))) {
@@ -32,6 +16,18 @@ function draftProblem(settings, rules) {
 
     if (!Number.isSafeInteger(settings.targetLoadCount) || settings.targetLoadCount < 1) {
         return { page: 'preferences', field: 'input[type="number"]', message: 'Enter a minimum of 1 or more in whole numbers.' };
+    }
+
+    if (hasBlankKeywords(settings)) {
+        for (const feed of feedNames) {
+            const other = effectiveRules(settings, feed);
+
+            if (other && hasActiveBlankKeyword(other)) {
+                return { page: 'filters', field: '.aff-keyword', feed, message: `There is a blank keyword in ${feedLabels[feed]}. Edit or remove it.` };
+            }
+        }
+
+        return { page: 'repair', message: 'Remove blank keywords from inactive lists before applying.' };
     }
 }
 
@@ -56,8 +52,10 @@ function watchLayout(dialog, body) {
         dialog.classList.toggle('aff-scroll-dialog', available < 160);
         const focus = dialog.ownerDocument.activeElement;
 
-        if (body.contains(focus)) {
-            focus.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        if (dialog.contains(focus) && focus !== dialog) {
+            const expanded = focus.matches('details[open] > summary');
+
+            focus.scrollIntoView({ block: expanded ? 'start' : 'nearest', inline: 'nearest' });
         }
     });
 
@@ -73,9 +71,14 @@ function watchLayout(dialog, body) {
 export function openEditor({
     document,
     settings,
+    appliedSettings = settings,
+    hasSavedSettings = true,
     feedName,
     getCards,
     canLoadMore,
+    isPaused = () => false,
+    isSearching = () => false,
+    stopSearch,
     onApply,
     onClose,
     renderTransfer,
@@ -86,25 +89,40 @@ export function openEditor({
     onDismissNotice,
     previous,
 }) {
-    const { element, button, select } = elements(document);
+    const { element, button } = elements(document);
     const previousFocus = document.activeElement;
     const dialog = element('dialog', 'aff-dialog');
     const heading = element('h2', '', 'Activity filters');
+    const subtitle = element('div', 'aff-hint');
+    const stop = button('Stop search', stopSearch, 'aff-stop-search');
     const tabs = element('div', 'aff-tabs');
     const banner = element('div', 'aff-notice');
+    const reviewText = element('strong', '');
+    const back = button('Back to review', openReview, 'aff-link');
+    const reviewing = element('div', 'aff-reviewing', reviewText, back);
     const body = element('div', 'aff-body');
     const count = element('strong', 'aff-count');
     const summary = element('span', 'aff-summary');
-    const preview = element('div', 'aff-preview', count, summary);
+    const breakdown = createPreview(document, getCards);
+    const fix = button('Go to field', () => focusProblem(problem), 'aff-link aff-go-field');
+    const preview = element('div', 'aff-preview', count, summary, fix, breakdown.element);
+    const changes = element('span', 'aff-changes');
     const error = element('div', 'aff-error');
     const conflict = element('div', 'aff-conflict');
     const reload = button('Discard draft & reload', onReload, 'aff-link aff-reload');
-    const reset = button('Reset filters', resetDraft, 'aff-link');
-    const cancel = button('Cancel', close, 'aff-cancel');
+    const reset = button('Reset filters', resetDraft, 'aff-link aff-reset');
+    const resetScope = element('span', 'aff-hint');
+    const undo = button('Undo', undoChange, 'aff-link aff-undo-draft');
+    const undoText = element('span', '');
+    const undoBar = element('div', 'aff-undo-bar', undoText, undo);
+    const cancel = button('Discard changes', close, 'aff-cancel');
     const apply = button('Apply', save, 'aff-primary');
     const pages = { filters: 'Filters', preferences: 'Preferences' };
     const blankNotice = !saveUnavailable && hasBlankKeywords(settings);
     let draft = copySettings(settings);
+    let editing = feedName;
+    let checkpoint;
+    let problem;
     let layout;
     let beforeReview;
     let review;
@@ -114,37 +132,106 @@ export function openEditor({
     let closed = false;
 
     function currentRules() {
-        return feedName ? effectiveRules(draft, feedName) : draft.shared;
+        return editing ? effectiveRules(draft, editing) : draft.shared;
+    }
+
+    function applyText(search, resume) {
+        if (saveUnavailable) {
+            return 'Saving unavailable';
+        }
+
+        const action = review ? 'Apply to all feeds' : 'Apply';
+
+        if (resume) {
+            return action + ' & resume';
+        }
+
+        return search ? action + ' & search' : action;
     }
 
     function previewCards() {
-        if (preview.hidden || closed) {
+        if (closed || saving) {
             return;
         }
 
-        const rules = currentRules();
-        const hide = createRuleFilter(rules);
-        const loaded = new Set();
-        const shown = new Set();
+        const wasFocused = document.activeElement === stop;
+        const searching = isSearching();
 
-        for (const card of getCards()) {
-            const key = activityKey(card);
+        stop.hidden = !searching;
 
-            loaded.add(key);
+        if (wasFocused && stop.hidden) {
+            tabs.querySelector('[aria-selected="true"]').focus();
+        }
 
-            if (!hide(card)) {
-                shown.add(key);
+        if (problem) {
+            breakdown.clear();
+            showText(count, problem.page === 'preferences' ? 'Check the minimum to preview' : 'Finish the rule to preview');
+            showText(summary, problem.message);
+            showText(apply, applyText(false, false));
+
+            return;
+        }
+
+        // Even while editing another feed, only this page has cards to preview.
+        const rules = feedName ? effectiveRules(draft, feedName) : currentRules();
+        const { loaded, visible, hasMatches, summary: description } = breakdown.update(rules);
+        const paused = isPaused() && !!rules;
+        const restart = shouldRestartFeed(appliedSettings, draft, feedName, { paused, searching });
+        const resume = paused && restart;
+        const search = rules && restart && visible < draft.targetLoadCount && canLoadMore(loaded > 0);
+        const noMatches = rules?.groups.length && !hasMatches;
+        const result = search ? ' so far' : noMatches ? ' · No matches' : !visible ? ' · None visible' : '';
+        const here = feedLabels[feedName];
+        const prefix = paused ? `${here} after resuming · ` : here && feedName !== editing ? `${here} preview · ` : '';
+
+        showText(apply, applyText(search, resume));
+        showText(count, prefix + (loaded ? `${visible} of ${loaded} visible${result}` : 'No activities loaded'));
+        showText(summary, description);
+    }
+
+    function problemField(issue) {
+        const fields = Array.from(body.querySelectorAll(issue.field));
+
+        return fields.find(input => !input.value.trim()) ?? fields[0];
+    }
+
+    function showProblem() {
+        const here = problem && !problem.feed && currentPage === problem.page;
+        const field = here ? problemField(problem) : null;
+
+        for (const control of body.querySelectorAll('[aria-invalid]')) {
+            if (control !== field) {
+                control.removeAttribute('aria-invalid');
+                control.removeAttribute('aria-describedby');
             }
         }
 
-        const visible = shown.size;
-        const search = rules && loaded.size && visible < draft.targetLoadCount && canLoadMore();
-        const noMatches = rules?.groups.length && (rules.mode === 'only' ? !visible : visible === loaded.size);
-        const result = search ? ' so far' : noMatches ? ' · No matches' : !visible ? ' · None visible' : '';
+        if (field) {
+            field.setAttribute('aria-invalid', 'true');
+            field.setAttribute('aria-describedby', summary.id);
+        }
 
-        showText(apply, saveUnavailable ? 'Saving unavailable' : search ? 'Apply & search' : 'Apply');
-        showText(count, loaded.size ? `${visible} of ${loaded.size} visible${result}` : 'No activities loaded');
-        showText(summary, ruleSummary(rules));
+        fix.hidden = !problem || here || (currentPage === 'transfer' && !!review);
+        showText(fix, problem?.page === 'repair' ? 'Review blank keywords' : 'Go to field');
+
+        // Other preferences remain editable. Never copy a partial rule or strand its editor.
+        const unfinished = problem?.page === 'filters' && !problem.feed;
+
+        for (const control of body.querySelectorAll('.aff-feed-mode')) {
+            const key = control.dataset.feed;
+
+            control.disabled = unfinished && key === editing;
+
+            for (const option of control.options) {
+                const copies = option.value === 'copy' || (option.value === 'custom' && !draft.feeds[key].custom);
+
+                option.disabled = unfinished && currentRules() === draft.shared && copies;
+            }
+        }
+
+        for (const edit of body.querySelectorAll('.aff-edit-feed')) {
+            edit.disabled = unfinished && edit.parentElement.querySelector('select').dataset.feed !== editing;
+        }
     }
 
     function refresh() {
@@ -152,26 +239,28 @@ export function openEditor({
             return;
         }
 
-        const incomplete = !!draftProblem(draft, currentRules());
-
+        problem = draftProblem(draft, currentRules());
         apply.disabled = saveUnavailable || reload.isConnected || (currentPage === 'transfer' && !review);
-        preview.hidden = incomplete;
-
         showText(error, '');
 
         if (blankNotice) {
             banner.hidden = !!review || !hasBlankKeywords(draft);
         }
 
-        if (incomplete && !saveUnavailable) {
-            showText(apply, 'Apply');
+        if (checkpoint) {
+            const version = canonical(draft);
+
+            checkpoint.version ??= version;
+
+            if (checkpoint.version !== version) {
+                checkpoint = null;
+            }
         }
 
-        // Never copy an incomplete shared group into a different feed.
-        for (const control of body.querySelectorAll('.aff-feed-mode')) {
-            control.disabled = incomplete;
-        }
-
+        undoBar.hidden = !checkpoint;
+        showText(undoText, checkpoint?.label ?? '');
+        showText(changes, !saveUnavailable && !problem ? changesText(hasSavedSettings ? settings : null, draft) : '');
+        showProblem();
         previewCards();
     }
 
@@ -182,6 +271,7 @@ export function openEditor({
 
         closed = true;
         layout?.disconnect();
+        breakdown.clear();
         disposeTransfer?.();
         dialog.close?.();
         dialog.remove();
@@ -191,24 +281,30 @@ export function openEditor({
         onClose?.();
     }
 
-    function focusProblem(problem) {
-        if (currentPage !== problem.page) {
-            showPage(problem.page);
+    function focusProblem(issue) {
+        if (issue.page === 'repair') {
+            if (review && currentPage !== 'transfer') {
+                openReview();
+            }
+
+            (review ? body : banner).querySelector('.aff-remove-blank-keywords')?.focus();
+
+            return;
         }
 
-        showText(error, problem.message);
-        const fields = Array.from(body.querySelectorAll(problem.field));
-        const field = fields.find(input => !input.value.trim()) ?? fields[0];
+        if (issue.feed) {
+            editFeed(issue.feed);
+        } else if (currentPage !== issue.page) {
+            showPage(issue.page);
+        }
 
-        field?.focus();
+        problemField(issue)?.focus();
     }
 
     async function save() {
         if (saving || apply.disabled || closed) {
             return;
         }
-
-        const problem = draftProblem(draft, currentRules());
 
         if (problem) {
             focusProblem(problem);
@@ -241,77 +337,84 @@ export function openEditor({
         }
     }
 
+    function remember(label) {
+        checkpoint = { label, draft: copySettings(draft), editing, page: currentPage };
+    }
+
+    function undoChange() {
+        const { page } = checkpoint;
+
+        draft = checkpoint.draft;
+        editing = checkpoint.editing;
+        checkpoint = null;
+        showPage(page);
+        tabs.querySelector('[aria-selected="true"]').focus();
+    }
+
     function resetDraft() {
         if (currentPage === 'preferences') {
+            remember('Reset all preferences');
             draft = defaultSettings();
-            review = null;
-            beforeReview = null;
+            editing = feedName;
         } else {
+            remember('Reset filters');
             Object.assign(currentRules(), defaultSettings().shared);
         }
 
         showPage(currentPage);
+        undo.focus();
     }
 
-    function feedSelect(key) {
-        const feed = draft.feeds[key];
-        const control = select(feedLabels[key], feed.mode, modes, (value) => {
-            setFeedMode(draft, key, value);
-
+    function makeSelect(key) {
+        return feedSelect(document, draft, key, remember, (control) => {
             if (currentPage === 'filters') {
                 showPage(currentPage);
                 body.querySelector('.aff-feed-mode').focus();
             } else {
+                const next = makeSelect(key);
+
+                control.replaceWith(next);
                 refresh();
+                next.focus();
             }
         });
+    }
 
-        control.className = 'aff-feed-mode';
-
-        return control;
+    function editFeed(key) {
+        editing = key;
+        showPage('filters');
+        body.querySelector('.aff-feed-mode').focus();
     }
 
     function showFilters() {
         const scope = element('div', 'aff-scope');
 
-        if (feedName) {
-            scope.append(feedSelect(feedName));
+        if (editing) {
+            scope.append(makeSelect(editing));
         }
 
-        scope.append(element('span', '', scopeText(draft, feedName)));
+        scope.append(element('span', '', scopeText(draft, editing)));
         body.append(scope);
 
         if (currentRules()) {
-            body.append(rulesForm(document, currentRules(), refresh));
+            body.append(rulesForm(document, currentRules(), refresh, remember));
         }
     }
 
-    function showPreferences() {
-        const explanation = 'Default follows the shared rules. Custom starts with a copy and keeps your edits when you switch back. Disabled stops filtering and automatic loading.';
-        const feeds = element('section', '', element('h3', '', 'Feed preferences'), element('p', '', explanation));
-
-        for (const [key, label] of Object.entries(feedLabels)) {
-            const row = element('label', 'aff-row', label, feedSelect(key));
-
-            feeds.append(row);
+    function showReset() {
+        if (currentPage === 'transfer' || (currentPage === 'filters' && !currentRules())) {
+            return;
         }
 
-        const target = element('input', '');
+        const all = currentPage === 'preferences';
+        const scope = currentRules() === draft.shared ? 'shared defaults' : feedLabels[editing];
 
-        target.type = 'number';
-        target.min = '1';
-        target.step = '1';
-        target.value = Number.isNaN(draft.targetLoadCount) ? '' : draft.targetLoadCount;
+        reset.textContent = all ? 'Reset all' : 'Reset filters';
+        resetScope.textContent = all
+            ? 'Restore the initial rules, preferences and minimum for all feeds.'
+            : `Clear rules and phrases for ${scope}.`;
 
-        target.oninput = () => {
-            draft.targetLoadCount = target.valueAsNumber;
-            refresh();
-        };
-
-        const minimum = element('label', 'aff-row', 'Minimum visible activities', target);
-        const help = element('p', '', 'Applies to all enabled feeds on first load and each Load More. Only new activities count.');
-
-        body.append(feeds, element('section', '', minimum, help));
+        body.append(element('div', 'aff-reset-row', reset, resetScope));
     }
 
     function openReview() {
@@ -321,7 +424,9 @@ export function openEditor({
 
     function replaceDraft(value, source = true) {
         validateSettings(value, { allowBlankKeywords: true });
-        beforeReview ??= draft;
+        beforeReview ??= { draft, editing, checkpoint };
+        checkpoint = null;
+        editing = feedName;
         review = source;
         draft = copySettings(value);
         refresh();
@@ -338,8 +443,13 @@ export function openEditor({
         currentPage = name;
         body.replaceChildren();
         body.scrollTop = 0;
+        dialog.scrollTop = 0;
         body.setAttribute('aria-labelledby', `aff-tab-${name}`);
 
+        showText(subtitle, name === 'filters' ? feedLabels[editing] ?? 'Shared defaults' : pages[name]);
+        reviewing.hidden = !review;
+        back.hidden = name === 'transfer';
+        showText(reviewText, review?.recovery ? 'Reviewing previous settings' : 'Editing import');
         banner.hidden = !!review?.recovery;
         banner.querySelector('.aff-restore')?.toggleAttribute('hidden', name === 'transfer' || !!review);
 
@@ -350,13 +460,10 @@ export function openEditor({
             tab.tabIndex = selected ? 0 : -1;
         }
 
-        reset.hidden = name === 'transfer' || (name === 'filters' && !currentRules());
-        reset.textContent = name === 'preferences' ? 'Reset all' : 'Reset filters';
-
         if (name === 'filters') {
             showFilters();
         } else if (name === 'preferences') {
-            showPreferences();
+            body.append(...preferencesForm(document, draft, makeSelect, editFeed, refresh));
         } else {
             disposeTransfer = renderTransfer({
                 container: body,
@@ -372,7 +479,9 @@ export function openEditor({
                     openReview();
                 },
                 discardReview() {
-                    draft = beforeReview;
+                    draft = beforeReview.draft;
+                    editing = beforeReview.editing;
+                    checkpoint = beforeReview.checkpoint;
                     beforeReview = null;
                     review = null;
                     showPage('transfer');
@@ -386,6 +495,7 @@ export function openEditor({
             });
         }
 
+        showReset();
         refresh();
     }
 
@@ -399,7 +509,11 @@ export function openEditor({
     tabs.setAttribute('aria-label', 'Settings');
     body.id = 'aff-panel';
     body.setAttribute('role', 'tabpanel');
-    preview.setAttribute('role', 'status');
+    summary.id = 'aff-summary';
+    count.setAttribute('role', 'status');
+    undoText.setAttribute('role', 'status');
+    resetScope.id = 'aff-reset-scope';
+    reset.setAttribute('aria-describedby', resetScope.id);
     error.setAttribute('role', 'alert');
     conflict.setAttribute('role', 'alert');
 
@@ -441,11 +555,11 @@ export function openEditor({
         }
     };
 
-    const title = element('div', '', heading, element('div', 'aff-hint', feedLabels[feedName] ?? 'Shared defaults'));
-    const header = element('header', '', filtersIcon(document), title, button('×', close, 'aff-remove', 'Close filters'));
-    const footer = element('footer', '', conflict, error, preview, element('div', 'aff-actions', reset, cancel, apply));
+    const title = element('div', 'aff-title', heading, subtitle);
+    const header = element('header', '', filtersIcon(document), title, stop, button('×', close, 'aff-remove', 'Close filters'));
+    const footer = element('footer', '', conflict, error, preview, changes, undoBar, element('div', 'aff-actions', cancel, apply));
 
-    dialog.append(header, tabs);
+    dialog.append(header, tabs, reviewing);
 
     if (notice) {
         banner.append(element('span', '', notice));

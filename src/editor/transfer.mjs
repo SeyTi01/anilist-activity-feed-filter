@@ -88,7 +88,7 @@ function showReview(options, saved) {
         const message = problem?.message ?? 'A keyword contains only whitespace.';
         const warning = element('div', 'aff-warning', 'Incomplete draft. ' + message);
 
-        if (problem) {
+        if (problem?.field) {
             warning.append(button('Go to field', () => focusProblem(problem), 'aff-link aff-fix-field'));
         }
 
@@ -119,7 +119,7 @@ function showReview(options, saved) {
     }
 
     section.append(
-        element('p', '', 'Edit the draft if needed. Apply saves it for all feeds. Cancel discards it.'),
+        element('p', '', 'Apply to all feeds saves this draft. Discard changes closes the editor without saving.'),
         element(
             'div',
             'aff-tools',
@@ -180,6 +180,7 @@ export function renderTransfer(options, saved) {
 
         target.replaceChildren();
         error.textContent = '';
+        tools.hidden = false;
         paste.disabled = false;
         file.disabled = false;
     }
@@ -199,12 +200,23 @@ export function renderTransfer(options, saved) {
 
     function chooseImages(result) {
         const include = button('Include GIFs', () => stage(result.withGifs), 'aff-include');
+        const back = button('Back', () => {
+            clearInput();
+            file.focus();
+        }, 'aff-back');
 
-        tools.remove();
+        tools.hidden = true;
         target.append(
             element('h3', '', 'Did Images also match GIFs?'),
             element('p', '', 'No version was found. Versions 1.8 through 1.8.2 included GIFs. From 1.8.3, GIFs were separate.'),
-            element('div', 'aff-tools', include, button('Keep separate', () => stage(result.separate))),
+            element(
+                'div',
+                'aff-tools',
+                include,
+                button('Keep separate', () => stage(result.separate)),
+                button('Choose another file', chooseFile, 'aff-another-file'),
+                back,
+            ),
         );
 
         include.focus();
@@ -221,7 +233,7 @@ export function renderTransfer(options, saved) {
         try {
             result = readPreferences(text, json);
         } catch (problem) {
-            fail(problem.message + ' Use an original 1.8–1.8.6 copy or a 2.0 backup. Set up older or customized scripts manually.');
+            fail(problem.message);
 
             return;
         }
@@ -235,6 +247,7 @@ export function renderTransfer(options, saved) {
 
     function chooseFile() {
         clearInput();
+        file.focus();
         // Keep the file picker detached so the page cannot read the selected file.
         picker = document.createElement('input');
         picker.type = 'file';
@@ -314,7 +327,7 @@ export function renderTransfer(options, saved) {
             'section',
             '',
             element('h3', '', 'Import 1.x settings or restore a backup'),
-            element('p', '', 'Choose a saved userscript, text file or 2.0 JSON backup. You can also paste the script or its config. Your copy stays local. Review it before applying.'),
+            element('p', '', 'Choose a 1.8–1.8.6 script, text file or 2.0 JSON backup. You can also paste the script or its config. Review your copy locally before applying.'),
             tools,
             target,
             error,

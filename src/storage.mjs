@@ -1,4 +1,4 @@
-import { copySettings, schemaVersion, validateSettings } from './settings.mjs';
+import { canonical, copySettings, sameSettings, schemaVersion, validateSettings } from './settings.mjs';
 
 const CURRENT = 'activityFeedFilter.settings';
 const PREVIOUS = 'activityFeedFilter.previous';
@@ -6,7 +6,7 @@ const PENDING = 'activityFeedFilter.pending';
 
 const unavailable = 'Settings storage is unavailable. Check your userscript manager and its storage permissions, then reload.';
 const newer = 'These settings need a newer script. Update the script before saving or restoring.';
-const failed = 'Could not verify the saved settings. Your active filters have not changed. Check storage and retry, or restore the previous settings.';
+const failed = 'Could not verify the save. Your filters are unchanged. Check storage permissions and retry.';
 const damaged = 'Saved filters are damaged. Restore a backup or apply corrected settings.';
 
 export class SettingsConflictError extends Error {
@@ -47,18 +47,8 @@ function snapshot(settings, previous) {
     return { ...active, previous: backup.settings };
 }
 
-function canonical(settings) {
-    return JSON.stringify(settings, (key, value) => {
-        if (value && typeof value === 'object' && !Array.isArray(value)) {
-            return Object.fromEntries(Object.keys(value).sort().map(name => [name, value[name]]));
-        }
-
-        return value;
-    });
-}
-
-export function sameSettings(first, second) {
-    return canonical(first) === canonical(second);
+export function recoveryCopy({ status, settings, previous }) {
+    return previous && status !== 'future' && !sameSettings(previous, settings) ? previous : null;
 }
 
 export function createStorage({ getValue, setValue } = {}) {
@@ -90,6 +80,16 @@ export function createStorage({ getValue, setValue } = {}) {
         }
     }
 
+    function readForWrite() {
+        const current = read();
+
+        if (current.status === 'future' || current.status === 'unavailable') {
+            throw new Error(current.message);
+        }
+
+        return current;
+    }
+
     function write(key, value) {
         setValue(key, value);
 
@@ -100,11 +100,7 @@ export function createStorage({ getValue, setValue } = {}) {
 
     function save(settings, expected) {
         validateSettings(settings);
-        const current = read();
-
-        if (current.status === 'future' || current.status === 'unavailable') {
-            throw new Error(current.message);
-        }
+        const current = readForWrite();
 
         // A recovery review depends on the previous copy as well as the current one.
         if (expected && !sameSettings(current, expected)) {
@@ -139,18 +135,24 @@ export function createStorage({ getValue, setValue } = {}) {
                 }
             }
 
-            throw new Error(failed);
+            throw new Error(recoveryCopy(current)
+                ? failed + ' Previous settings are available in Import & export.'
+                : failed);
         }
 
         return JSON.parse(encoded);
     }
 
     function readRecovery(expected, expectedPrevious) {
-        const current = read();
+        const current = readForWrite();
         const { settings, previous, message } = current;
 
         if ((expected && !sameSettings(settings, expected)) || (expectedPrevious && !sameSettings(previous, expectedPrevious))) {
-            throw new Error('Settings changed since import. Open Import & export to review the previous settings.');
+            const advice = recoveryCopy(current)
+                ? 'Open Import & export to review the previous settings.'
+                : 'Open Filters to check your settings.';
+
+            throw new Error('Settings changed since import. ' + advice);
         }
 
         if (!previous) {

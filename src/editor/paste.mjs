@@ -1,16 +1,30 @@
 // A paste event crosses a shadow boundary. Give it a separate, opaque document
 // instead, and return plain text on a one-use port that page listeners cannot see.
-function pasteDocument(token) {
+function pasteDocument(token, dark) {
     return `<!doctype html>
 <html lang="en">
     <meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${token}'; style-src 'nonce-${token}'; base-uri 'none'; form-action 'none'">
     <style nonce="${token}">
-        body { margin: 0; color-scheme: light dark; }
-        textarea { box-sizing: border-box; width: 100%; padding: 10px; height: 66px; font: 14px/1.4 sans-serif; border-radius: 6px; resize: none; }
-        textarea:focus { outline: 2px solid #3db4f2; outline-offset: -2px; }
+        html, body { margin: 0; height: 100%; color-scheme: ${dark ? 'dark' : 'light'}; }
+        textarea {
+            display: block;
+            box-sizing: border-box;
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            padding: 10px;
+            resize: none;
+            border: 1px solid GrayText;
+            border-radius: 6px;
+            background: transparent;
+            color: CanvasText;
+            font: 14px/1.4 sans-serif;
+        }
+        textarea::placeholder { color: inherit; opacity: .72; }
+        textarea:focus { outline: 2px solid ${dark ? '#7cd0ff' : '#08669e'}; outline-offset: -2px; }
     </style>
-    <textarea disabled spellcheck="false" autocomplete="off" aria-label="Paste settings" placeholder="Paste your script, config or JSON here to review it."></textarea>
+    <textarea disabled spellcheck="false" autocomplete="off" aria-label="Paste settings" placeholder="Paste your settings here"></textarea>
     <script nonce="${token}">
         function connect(event) {
             if (event.data !== '${token}' || !event.ports.length) {
@@ -36,6 +50,7 @@ function pasteDocument(token) {
             };
 
             input.disabled = false;
+            input.focus();
             port.postMessage({ ready: true });
         }
 
@@ -55,12 +70,11 @@ export function openPaste(host, { read, close, unavailable }) {
     frame.title = 'Paste settings privately';
     frame.setAttribute('sandbox', 'allow-scripts');
     frame.style.cssText = 'display:block;width:100%;height:68px;border:0';
-    frame.srcdoc = pasteDocument(token);
+    frame.srcdoc = pasteDocument(token, !!host.closest('.site-theme-dark'));
 
     channel.port1.onmessage = ({ data }) => {
         if (data.ready) {
             window.clearTimeout(timeout);
-            frame.focus();
         } else if (data.close) {
             close();
         } else {
@@ -72,6 +86,7 @@ export function openPaste(host, { read, close, unavailable }) {
         frame.onload = null;
 
         try {
+            frame.focus();
             // Opaque sandbox origins require "*". Send only the handshake to this frame.
             frame.contentWindow.postMessage(token, '*', [channel.port2]);
         } catch {

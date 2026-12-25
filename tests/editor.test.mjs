@@ -7,6 +7,67 @@ describe('In-feed filter editor', () => {
 
     afterEach(() => dom.dispose());
 
+    it('describes and undoes both reset scopes without changing the saved copy or losing prior edits', async () => {
+        const initial = defaultSettings();
+
+        initial.targetLoadCount = 8;
+        initial.shared.groups = [['containsStrings']];
+        initial.shared.keywords = [['Sky']];
+        dom = createEditorDom({ initial, cards: activities.text, after: '' });
+        const { open, get, check, change, apply, manager } = dom;
+
+        open();
+        check('Images');
+        expect(get('#aff-reset-scope').textContent).to.include('shared defaults');
+        get('.aff-reset').click();
+        expect(get('.aff-summary').textContent).to.include('No rules');
+        get('.aff-undo-draft').click();
+        expect(get('.aff-keyword').value).to.equal('Sky');
+        expect(get('.aff-summary').textContent).to.include('Images');
+        get('#aff-tab-preferences').click();
+        change('[aria-label="Signed-out home"]', 'custom');
+        expect(get('#aff-reset-scope').textContent).to.include('all feeds');
+        get('.aff-reset').click();
+        expect(get('input[type="number"]').value).to.equal('2');
+        expect(get('[aria-label="Signed-out home"]').value).to.equal('disabled');
+        get('.aff-undo-draft').click();
+        expect(get('input[type="number"]').value).to.equal('8');
+        expect(get('[aria-label="Signed-out home"]').value).to.equal('custom');
+        expect(manager.storage.read().settings).to.deep.equal(initial);
+        await apply();
+        const { settings } = manager.storage.read();
+
+        expect(settings.feeds.guestHome.custom).to.deep.equal(settings.shared);
+        expect(settings.shared.groups).to.deep.equal([['containsStrings'], ['images']]);
+    });
+
+    it('keeps stopping the search separate from discarding an open draft and restores focus', async () => {
+        dom = createEditorDom({ initial: defaultSettings(), cards: activities.text });
+        const { get, open, check, manager, document, clock, feed, flush, clicks } = dom;
+
+        open();
+        expect(get('.aff-stop-search').hidden).to.be.true;
+        clock.tick(200);
+        expect(get('.aff-stop-search').hidden).to.be.false;
+        check('Images');
+        expect(get('.aff-cancel').textContent).to.equal('Discard changes');
+        get('.aff-cancel').click();
+        expect(get('.aff-loading')).to.exist;
+        open();
+        check('Keywords');
+        get('.aff-stop-search').focus();
+        get('.aff-stop-search').click();
+        expect(get('.aff-loading')).to.be.null;
+        expect(get('.aff-stop-search').hidden).to.be.true;
+        expect(document.activeElement).to.equal(get('#aff-tab-filters'));
+        expect(get('.aff-keyword')).to.exist;
+        feed.insertAdjacentHTML('beforeend', activities.images);
+        await flush();
+        clock.tick(500);
+        expect(clicks).to.have.length(1);
+        expect(manager.storage.read().settings).to.deep.equal(defaultSettings());
+    });
+
     it('never counts replies, their media, keywords or likes as part of the parent post', async () => {
         const initial = defaultSettings();
 
@@ -90,7 +151,7 @@ describe('In-feed filter editor', () => {
         expect(get('.aff-summary').textContent).to.include('No rules');
         check('Videos & YouTube');
         expect(get('.aff-count').textContent).to.include('0 of 1 visible · No matches');
-        get('.aff-actions .aff-link').click();
+        get('.aff-reset').click();
         expect(get('.aff-count').textContent).to.include('1 of 1');
         check('Text only');
         expect(get('.aff-count').textContent).to.include('0 of 1 visible · None visible');
@@ -108,7 +169,7 @@ describe('In-feed filter editor', () => {
         open();
         check('Only show matching');
         check('Images');
-        expect(action()).to.equal('Apply');
+        expect(action()).to.equal('Apply & search');
         feed.insertAdjacentHTML('beforeend', activities.text);
         await flush();
         expect(get('.aff-count').textContent).to.equal('0 of 1 visible so far');
@@ -172,16 +233,16 @@ describe('In-feed filter editor', () => {
         const add = () => all('button').find(button => button.textContent === '+ Add group').click();
 
         add();
-        expect(get('.aff-error').textContent).to.be.empty;
+        expect(get('.aff-count').textContent).to.include('Finish the rule');
         expect(get('.aff-or')).to.be.null;
         change('[aria-label="Group 1, condition 1"]', 'images');
-        expect(get('.aff-error').textContent).to.be.empty;
+        expect(get('.aff-summary').textContent).to.include('Choose every condition');
+        expect(get('[aria-label="Group 1, condition 2"]').getAttribute('aria-invalid')).to.equal('true');
         await apply();
-        expect(get('.aff-error').textContent).to.include('Choose every condition');
         expect(dom.document.activeElement).to.equal(get('[aria-label="Group 1, condition 2"]'));
         expect(manager.values.size).to.equal(0);
         change('[aria-label="Group 1, condition 2"]', 'unliked');
-        expect(get('.aff-error').textContent).to.be.empty;
+        expect(get('[aria-invalid]')).to.be.null;
         expect(get('.aff-count').textContent).to.include('2 of 3');
         check('Images');
         expect(get('.aff-count').textContent).to.include('1 of 3');
@@ -284,11 +345,13 @@ describe('In-feed filter editor', () => {
 
         open();
         check('Keywords');
-        expect(get('.aff-error').textContent).to.be.empty;
+        expect(get('.aff-summary').textContent).to.include('keyword');
         get('#aff-tab-preferences').click();
-        expect(get('.aff-error').textContent).to.be.empty;
+        expect(get('.aff-go-field').hidden).to.be.false;
+        get('.aff-go-field').click();
+        expect(dom.document.activeElement).to.equal(get('[aria-label="Keyword 1, term 1"]'));
         await apply();
-        expect(get('.aff-error').textContent).to.include('keyword');
+        expect(get('.aff-summary').textContent).to.include('keyword');
         expect(dom.document.activeElement).to.equal(get('[aria-label="Keyword 1, term 1"]'));
         expect(manager.values.size).to.equal(0);
         change('[aria-label="Keyword 1, term 1"]', 'hello, world!');
@@ -393,7 +456,7 @@ describe('In-feed filter editor', () => {
         document.body.append('navigation');
         await flush();
         expect(get('dialog')).to.be.null;
-        expect(get('.aff-state').textContent).to.equal('Off');
+        expect(get('.aff-state').textContent).to.equal('Disabled');
         expect(get('.aff-pause').hidden).to.be.true;
         expect(clock.countTimers()).to.equal(0);
         open();

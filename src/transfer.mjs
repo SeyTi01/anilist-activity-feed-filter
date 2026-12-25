@@ -10,7 +10,7 @@ export function exportPreferences(settings) {
 
 function readBackup(settings) {
     if (Number.isInteger(settings.schemaVersion) && settings.schemaVersion > schemaVersion) {
-        throw new Error('Unsupported settings.schemaVersion. Install a newer script before restoring this backup.');
+        throw new Error('Install a newer script to restore this backup.');
     }
 
     validateSettings(settings, { allowBlankKeywords: true });

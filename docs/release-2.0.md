@@ -8,7 +8,7 @@ Plan one public update from 1.8.5 to 2.0.0. The maintenance work previously list
 
 In 2.0 you can edit rules on AniList, preview which activities remain and use different filters on each feed. Your manager may list new permissions for saving settings and adding a menu command. Update the existing installation and keep one copy enabled.
 
-After updating, reload AniList. Choose **Import 1.x settings**, select your saved copy, check the review and choose **Apply**. For a fresh setup, choose **Configure**. Later you can open **Filters → Import & export** to download a JSON backup. Future in-place updates use your saved preferences.
+After updating, reload AniList. Choose **Import 1.x settings**, select your saved copy, check the review and choose **Apply to all feeds**. For a fresh setup, choose **Configure**. Later you can open **Filters → Import & export** to download a JSON backup. Future in-place updates use your saved preferences.
 
 If the update already replaced your edits, check manager backups or a copy in another browser, profile or device before it updates. A fresh download contains only defaults. Without a surviving copy, set up your filters again. See the [setup and recovery guide](https://github.com/SeyTi01/anilist-activity-feed-filter#bring-your-settings-from-1x).
 

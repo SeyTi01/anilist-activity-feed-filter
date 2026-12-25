@@ -80,42 +80,75 @@ export function filtersIcon(document) {
     return svg;
 }
 
-export function createFilterControls(document, { onOpen, onPause, banner }) {
+function controlState(rules, paused, { needsSetup, warning } = {}) {
+    if (warning) {
+        return { label: 'Needs attention', description: warning };
+    }
+
+    if (needsSetup) {
+        return { label: 'Set up', description: 'Open Filters to set up rules or import settings.' };
+    }
+
+    if (!rules) {
+        return { label: 'Disabled', description: 'Filters and automatic loading are disabled on this feed.' };
+    }
+
+    if (paused) {
+        return { label: 'Paused', description: 'Filters and automatic loading are paused on this feed.' };
+    }
+
+    const count = rules.groups.length;
+
+    if (!count) {
+        return { label: '0 rules · Auto-load', description: 'All activities are visible. Automatic loading is on.' };
+    }
+
+    const label = count === 1 ? '1 rule' : `${count} rules`;
+
+    return { label, description: `${label} active on this feed. Automatic loading is on.` };
+}
+
+export function createFilterControls(document, { onOpen, onPause, banner, getSetupState }) {
     const { element, button } = elements(document);
     const state = element('span', 'aff-state');
     const open = button('Filters', onOpen, 'aff-open');
     const pause = button('Pause', onPause, 'aff-pause');
-    const controls = element('span', 'aff-controls', open, pause);
+    const announcement = element('span', 'aff-announcement');
+    const controls = element('span', 'aff-controls', open, pause, announcement);
 
+    announcement.setAttribute('role', 'status');
     open.setAttribute('aria-haspopup', 'dialog');
     open.prepend(filtersIcon(document));
     open.append(state);
 
     function update({ rules, paused = false }) {
-        const active = rules && !paused;
-        const count = rules?.groups.length;
-        const status = active ? String(count || 'On') : rules ? 'Paused' : 'Off';
+        const setup = getSetupState?.();
+        const { label, description } = controlState(rules, paused, setup);
         const action = paused ? 'Resume' : 'Pause';
 
-        if (state.textContent !== status) {
-            state.textContent = status;
+        if (state.textContent !== label) {
+            state.textContent = label;
         }
 
         if (pause.textContent !== action) {
             pause.textContent = action;
         }
 
-        controls.classList.toggle('aff-active', !!active);
+        controls.classList.toggle('aff-active', !!rules && !paused && !setup?.warning);
+        controls.classList.toggle('aff-attention', !!setup?.warning);
         pause.hidden = !rules;
         pause.title = paused ? 'Resume filters on this feed' : 'Temporarily pause filters on this feed';
-        open.title = active ? `${count} active ${count === 1 ? 'rule' : 'rules'}` : rules ? 'Temporarily paused' : 'Disabled on this feed';
+        open.title = description;
+        open.setAttribute('aria-label', `Filters, ${label}`);
     }
 
     function mount(feed) {
         const heading = feed.querySelector(':scope > .section-header')
             || feed.parentElement.querySelector(':scope > .section-header');
 
-        const sibling = feed.previousElementSibling;
+        const status = feed.previousElementSibling;
+        const anchor = status?.matches('.aff-feed-status') ? status : feed;
+        const sibling = anchor.previousElementSibling;
 
         if (sibling !== controls && sibling?.matches('.aff-controls')) {
             if (sibling.previousElementSibling?.matches('.aff-banner')) {
@@ -132,7 +165,7 @@ export function createFilterControls(document, { onOpen, onPause, banner }) {
                 heading.append(controls);
             }
         } else if (sibling !== controls) {
-            feed.before(controls);
+            anchor.before(controls);
         }
 
         if (banner?.hasChildNodes() && controls.nextElementSibling !== banner && heading) {

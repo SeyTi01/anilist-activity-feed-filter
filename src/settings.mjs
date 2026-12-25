@@ -10,6 +10,20 @@ export function copySettings(value) {
     return JSON.parse(JSON.stringify(value));
 }
 
+export function canonical(settings) {
+    return JSON.stringify(settings, (key, value) => {
+        if (value && typeof value === 'object' && !Array.isArray(value)) {
+            return Object.fromEntries(Object.keys(value).sort().map(name => [name, value[name]]));
+        }
+
+        return value;
+    });
+}
+
+export function sameSettings(first, second) {
+    return canonical(first) === canonical(second);
+}
+
 export function defaultSettings() {
     const feeds = {};
 
@@ -56,6 +70,22 @@ export function activeRules(settings, feedName) {
 
     // Older saves can contain blank phrases. Keep them editable without hiding or loading cards.
     return rules && hasActiveBlankKeyword(rules) ? null : rules;
+}
+
+export function feedSettingsChanged(before, after, feedName) {
+    const oldRules = before && activeRules(before, feedName);
+    const newRules = after && activeRules(after, feedName);
+
+    return !sameSettings(oldRules, newRules) || (!!newRules && before?.targetLoadCount !== after.targetLoadCount);
+}
+
+export function shouldRestartFeed(before, after, feedName, { paused, searching }) {
+    if (!before || !feedName || feedSettingsChanged(before, after, feedName)) {
+        return true;
+    }
+
+    // Applying the same settings retries a stopped search. Edits elsewhere leave this batch alone.
+    return !paused && !searching && sameSettings(before, after);
 }
 
 export function nonBlankKeywords(keywords) {

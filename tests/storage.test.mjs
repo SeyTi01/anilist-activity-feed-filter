@@ -99,7 +99,7 @@ describe('Userscript manager settings', () => {
 
             expect(storage.read().status).to.equal('future');
             expect(() => storage.save(edited())).to.throw(/newer script/);
-            expect(() => storage.restore()).to.throw(/newer script/);
+            expect(() => storage.restore(edited(), defaultSettings())).to.throw(/newer script/);
             expect(values).to.deep.equal(snapshot);
         });
     }
@@ -116,6 +116,7 @@ describe('Userscript manager settings', () => {
 
             expect(storage.read()).to.include({ status: 'unavailable', settings: null });
             expect(() => storage.save(edited())).to.throw(/permissions/);
+            expect(() => storage.restore(edited(), defaultSettings())).to.throw(/permissions/);
         }
 
         expect(values.size).to.equal(0);
@@ -223,6 +224,8 @@ describe('Userscript manager settings', () => {
         expect(() => storage.save(snapshot.previous, snapshot)).to.throw(SettingsConflictError);
         expect(() => storage.restore(imported, snapshot.previous)).to.throw(/changed since import/);
         expect(values).to.deep.equal(saved);
+        values.delete(backup);
+        expect(() => storage.restore(imported, snapshot.previous)).to.throw(/changed since import.*Open Filters/);
     });
 
     for (const slot of [primary, backup]) {
@@ -255,7 +258,7 @@ describe('Userscript manager settings', () => {
             },
         });
 
-        expect(() => broken.restore()).to.throw(/restore/);
+        expect(() => broken.restore()).to.throw(/Previous settings are available in Import & export/);
         expect(storage.read()).to.deep.equal({ status: 'saved', settings: edited(), previous: defaultSettings() });
         expect(storage.restore()).to.deep.equal(defaultSettings());
     });

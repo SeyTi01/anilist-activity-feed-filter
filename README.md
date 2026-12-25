@@ -27,16 +27,23 @@ Back up any 1.x edits before switching builds. Extract `activityFeedFilter.user.
 
 On a feed with no saved settings, choose **Configure**, **Import 1.x settings** or **Later**. The feed stays unchanged until you choose **Apply**. **Later** dismisses setup until you reload. Reopen **Filters** beside the feed heading or **Activity filters…** in the userscript manager, even if you disabled every feed.
 
-To find discussions on an anime page, open **Filters**, choose **Custom**, keep **Hide matching** and check **No comments**. The preview counts all loaded activities, including hidden ones. Choose **Apply** to show the discussions. You can still open their replies. **Pause** temporarily restores the feed and stops automatic loading. **Resume** uses the saved filters again.
+The label beside **Filters** shows whether setup is pending, the feed is disabled or paused, or your settings need attention. An active feed shows its rule count. **0 rules · Auto-load** means all activities are visible and the minimum still applies.
 
-In **Preferences**, choose which feeds use the shared **Default** rules. **Custom** starts with a separate copy of the defaults for that feed type. Anime and manga Social share one selection. Switching to **Default** or **Disabled** keeps your custom rules for later. **Disabled** shows all activities and stops automatic loading. The minimum visible count applies to every enabled feed.
+To find discussions on an anime page, open **Filters**, choose **Custom · Copy defaults** and select **Keep discussions**. This example replaces the current rules with **Hide matching** and **No comments**. Choose **Undo** to go back or **Apply** to keep the discussions. **Pause** reveals all cards and stops automatic loading. If you edit only another feed, this feed stays paused. The preview shows what you will see after resuming.
+
+In **Preferences**, use **Edit** beside any feed, including signed-out Home. The preview always counts activities on the page you have open. Check the names of the affected feeds above **Apply**.
+
+- **Default** shares rules across feeds. Anime and manga Social share one selection.
+- **Custom** gives a feed its own rules. To return to a previous custom setup, choose **Resume saved custom rules**. **Copy defaults** replaces the custom rules with a fresh copy.
+- **Disabled** shows all activities and stops automatic loading. Switching to **Default** or **Disabled** keeps your custom rules for later. The minimum applies to every enabled feed.
 
 ### Combine conditions
 
 - Each standalone checkbox is one rule. To match images with no likes, choose **Add group**, then **Images** and **No likes**. Leave the standalone **Images** box clear unless you want to match every image as well.
 - A post matches if it satisfies any rule. **AND** joins requirements in a group. **OR** separates groups. **Only show matching** keeps just the matches. With no rules, both modes show everything.
-- Choose **Keywords** to enter a phrase. Use **+ AND** for another required term in the same post, **Add phrase** for alternatives and **Match case** for capitalization. The editor closes when no rule uses keywords. Re-enable them to reuse your phrases.
-- **Reset filters** clears the current rules in the draft. **Reset all** in Preferences resets every feed and the minimum. **Cancel** or Escape discards the draft.
+- Choose **Keywords** to enter a phrase. Use **+ AND** for a required term in the same post, **Add phrase** for alternatives and **Match case** for capitalization. All keyword conditions in a rule set use the same phrases. Turning them off keeps the phrases in settings and backups. Choose **Clear saved phrases** to remove them.
+- Follow **Go to field** to finish a draft. Warnings about duplicate, impossible or overlapping rules let you continue. Expand **Matches by rule** to see counts and **Why this matched** for individual examples. The total counts an activity once even when several rules match.
+- **Reset filters** clears the selected rules and phrases. **Reset all** in Preferences resets every feed and the minimum. Use **Undo** before making another edit. **Discard changes** or Escape closes the draft without saving.
 
 Keywords search the list status and title or the text of the post or message. In 2.0, searches skip author labels, menus, timestamps, counts and replies, including for imported 1.x rules. A name mentioned in the post still matches.
 
@@ -52,16 +59,16 @@ The script hides cards in place so AniList can finish rendering them. It checks 
 
 If the loaded activities fall short of your minimum and AniList offers more, choose **Apply & search**. Even with zero visible so far, the script will try to find more activities. The preview itself never requests a page.
 
-The loading panel shows progress toward the minimum for the first batch and each **Load More** click. The default is two new visible activities. If ten automatic attempts leave you short and more activities may be available, **Search limit reached** appears. **Continue loading** allows ten more attempts. Activities already found still count toward the same target.
+The loading panel counts all visible activities on the first page and only new ones after each **Load More** click. The default minimum is two. Repeated activities count once when AniList provides a permalink. If AniList waits for the bottom of the feed to come into view, choose **Scroll down to continue**.
 
-Repeated activities count once when AniList provides a permalink. If AniList waits for the bottom of the feed to come into view, choose **Scroll down to continue**. Loading stops when you select **Cancel** or after 15 seconds without new cards.
+Use **Stop search** on the panel or in the editor to stop loading without discarding a draft. After ten automatic attempts, **Continue loading** allows ten more attempts toward the same target, or **Dismiss** ends the search. After 15 seconds without new cards, use **Retry** if AniList still offers more. The feed also tells you when it is waiting, when all loaded activities are hidden or when there are no more results.
 
 ### Bring your settings from 1.x
 
 1. **Before updating**, save the complete edited script from your manager as a local text file. Include the header so the importer can identify the version.
 2. **After updating**, open **Import 1.x settings** or **Filters → Import & export**. Choose your saved file or select **Paste text** and paste into the private field. The importer accepts scripts from 1.8 through 1.8.6, a `config` declaration or just its object. It reads literal values locally and discards the source. If private paste is unavailable, choose a file.
 3. If asked, choose whether **Images** also matched GIFs. Versions through 1.8.2 included GIFs. From 1.8.3 they were separate. Check the rules, feeds, keywords and minimum against the review. Linked conditions override their individual switches.
-4. Make corrections in **Filters** or **Preferences**. **Cancel** discards the draft. **Apply** saves it in your manager. An import that replaces saved settings offers **Undo**. Later in-place updates use your saved preferences automatically.
+4. If you picked the wrong file, use **Back** or **Choose another file** at the GIF question. During review, **Start over** returns to the earlier draft. Make corrections in **Filters** or **Preferences** and use **Back to review** to check them. **Apply to all feeds** saves the reviewed settings in your manager. An import that replaces saved settings offers **Undo**.
 
 **Missing your backup?** Check manager exports or another browser, profile or device that still has the edited script. Save that copy before it updates. A fresh download only has the author's defaults. It cannot reconstruct personal edits from an overwritten script. If no copy survives, rebuild your rules with **Configure**. For older scripts or custom logic, enter the rules manually.
 
@@ -69,7 +76,7 @@ Repeated activities count once when AniList provides a permalink. If AniList wai
 
 Choose **Filters → Import & export → Download saved backup**. Keep the JSON file somewhere private. It contains the last applied settings, including keywords and inactive custom rules. To restore it, choose the file on the same tab, review the differences and select **Apply**. Use a newer script if the backup needs a newer settings format.
 
-To undo a recent change, open **Import & export → Review previous settings**. Compare the copy from before your last change with the current save. **Discard review** returns to your draft. **Apply** restores the reviewed settings.
+To undo a recent change, open **Import & export → Review previous settings**. Compare the copy from before your last change with the current save. **Discard review** returns to your draft. **Apply to all feeds** restores the reviewed settings.
 
 If another tab saved changes while you were editing, your draft stays open. Check your edits before choosing **Discard draft & reload** to start from the newer settings. To refresh the feed in another tab, pause and resume filtering.
 

@@ -6,15 +6,17 @@ This demo uses six sample activities and the same rule evaluator as the feed. **
 
 ## Walkthrough
 
-1. Open **Filters** beside **Recent Activity** on **Anime & manga Social**. **Default** also changes Home. Switch to **Custom** to keep Home unchanged.
-2. Keep **Hide matching** and check **No comments**. Three of the six activities would remain.
-3. Choose **Add group**, then **Images** and **No likes**. Two remain. Choose **Add group** again to see **OR** between rows. Try **Apply** with an empty row to focus its first unfinished condition. Remove that row to continue.
-4. Check **Keywords**, enter `opening theme` and toggle **Match case**. Edit the phrase to `Opening theme`. Uncheck **Keywords** to collapse the editor and check it again to restore the phrase. Use **+ AND** for a required term or **Add phrase** for an alternative.
-5. Choose **Apply & search**. Compare Home with Social, then try **Pause** and **Resume**. Reopen Social and switch between **Default** and **Custom**. **Cancel** or Escape discards the draft and returns focus.
-6. In **Preferences**, enter `0` as the minimum. Correct it or use **Reset all**. Set every feed to **Disabled** and apply. Reopen with **Filters** or the sample **Userscript menu**.
-7. In **Import & export**, choose **Review sample import**. Check the effect, preview the JSON, edit the imported rules, then apply or cancel.
-8. Try **Reset filters** followed by **Only show matching** with an absent keyword. When the preview shows zero visible so far, the action changes to **Apply & search**. Compare that with **Empty feed** outside the dialog. Try **Continue loading** and **Cancel** in both themes and on a narrow screen.
+1. Open **Filters** beside **Recent Activity** on **Anime & manga Social**. **Default** also changes Home. Switch to **Custom · Copy defaults** to keep Home unchanged.
+2. Choose **Keep discussions**. Three of the six activities would remain. Expand **Matches by rule** and **Why this matched**.
+3. Choose **Add group**, then **Images** and **No likes**. Two remain. Check **Images** as a standalone rule to see the overlap warning. Uncheck it to continue.
+4. Check **Keywords** and follow **Go to field** from Preferences. Enter `opening theme` and toggle **Match case**. Uncheck **Keywords** and try **Clear saved phrases**, then **Undo**.
+5. Apply the draft. Try **Pause** and edit **Signed-out home** from **Preferences**. Leave the Social rules and minimum alone and apply. Social stays paused. Switch feeds to check your changes.
+6. In **Preferences**, enter `0` as the minimum. Correct it or try **Reset all** and **Undo**. **Discard changes** or Escape leaves the last applied settings intact.
+7. In **Import & export**, choose **Review sample import**. Edit the filters and select **Back to review**. Check the sample JSON, then **Apply to all feeds** or **Start over**.
+8. Try the **Searching** prompt and use **Stop search** inside the editor. Select **Search limit reached** and try **Continue loading** or **Dismiss**. Compare the light and dark themes at narrow widths.
 
-## Screenshots
+## Earlier prototype screenshots
+
+These images show the original design. Use the interactive demo above for the current labels and layout.
 
 [Feed controls and loading prompt](screenshots/feed.png) · [Light desktop filters](screenshots/desktop-light.png) · [AND and OR examples](screenshots/alternatives.png) · [Dark desktop preferences](screenshots/desktop-dark.png) · [Light narrow import](screenshots/narrow-light.png) · [Dark narrow filters](screenshots/narrow-dark.png)
