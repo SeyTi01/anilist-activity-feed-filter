@@ -1,6 +1,6 @@
 import { ACTIVITY, FILTERED, inFeed } from './selectors.mjs';
 
-const activityIds = new WeakMap();
+const lastKnownIds = new WeakMap();
 
 function activityId(entry) {
     const id = entry.dataset.activityId || /^activity-(\d+)$/.exec(entry.id)?.[1];
@@ -25,12 +25,11 @@ function activityId(entry) {
 export function activityKey(entry) {
     const id = activityId(entry);
 
-    // AniList moves the permalink out of the card while its dropdown is open.
     if (id) {
-        activityIds.set(entry, id);
+        lastKnownIds.set(entry, id);
     }
 
-    return id ?? activityIds.get(entry) ?? entry;
+    return id ?? lastKnownIds.get(entry) ?? entry;
 }
 
 export function pruneEntries(feed, entries, onRemove) {
@@ -71,13 +70,11 @@ export class ActivityBatches {
     }
 
     recordCard(entry, arrivals) {
-        // AniList switches the active tab before clearing the previous page.
-        const stale = this.previousView?.get(entry);
+        const previousViewCard = this.previousView?.get(entry);
         const key = activityKey(entry);
 
-        if (stale && (stale.key === key || stale.key === entry)) {
-            // Remember a delayed ID so a later reuse of this node can start the new view.
-            stale.key = key;
+        if (previousViewCard && (previousViewCard.key === key || previousViewCard.key === entry)) {
+            previousViewCard.key = key;
 
             return;
         }
@@ -94,7 +91,6 @@ export class ActivityBatches {
         const activity = known ?? { key, batch: this.batch, request: this.request };
 
         if (previous?.key === entry) {
-            // Removing a card cannot undo a response. Merging two identities can.
             if (known && (known.request === this.request || previous.request === this.request)) {
                 this.arrivalCount--;
             }

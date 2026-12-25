@@ -55,14 +55,12 @@ function watchLayout(dialog, workspace, results) {
 
     function updateLayout(entries) {
         frame = undefined;
-        // A short Default or Disabled panel can still have room to grow when switching to Custom.
-        const fixed = Array.from(dialog.children).filter(child => child !== workspace);
-        const limit = Number.parseFloat(window.getComputedStyle(dialog).maxHeight) || dialog.clientHeight;
-        const available = limit - fixed.reduce((height, child) => height + child.offsetHeight, 0);
+        const fixedSections = Array.from(dialog.children).filter(child => child !== workspace);
+        const maxDialogHeight = Number.parseFloat(window.getComputedStyle(dialog).maxHeight) || dialog.clientHeight;
+        const maxWorkspaceHeight = maxDialogHeight - fixedSections.reduce((height, child) => height + child.offsetHeight, 0);
 
-        dialog.classList.toggle('aff-scroll-dialog', available < 160);
+        dialog.classList.toggle('aff-scroll-dialog', maxWorkspaceHeight < 160);
 
-        // Share the editor's existing space with the results without moving the footer.
         results.style.setProperty('--aff-results-limit', `${Math.round(workspace.clientHeight * 0.6)}px`);
         workspace.style.setProperty('--aff-results-height', `${results.offsetHeight}px`);
         const focus = dialog.ownerDocument.activeElement;

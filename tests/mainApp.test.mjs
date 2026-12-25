@@ -240,7 +240,7 @@ describe('initializeApp', () => {
         expect(clock.countTimers()).to.equal(1);
     });
 
-    it('uses the adjacent guest scroller and counts unique cards across clicks and scrolls', async () => {
+    it('requests a page by scrolling between Load More buttons on the adjacent guest scroller', async () => {
         start({ route: '/social', runOn: { guestHome: true }, cards: unliked });
         clock.tick(200);
         expect(clicks).to.have.length(1);

@@ -34,7 +34,6 @@ export const booleanConditions = {
 
 export const conditionNames = [...Object.keys(booleanConditions), 'containsStrings'];
 
-// Converted empty 1.x alternatives can match every activity or none.
 export const ruleChecks = {
     ...booleanConditions,
     always: () => true,

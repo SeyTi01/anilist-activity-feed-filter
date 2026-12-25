@@ -28,7 +28,6 @@ function mountResult(feed, notice, atEnd) {
         if (scroller && scroller.previousElementSibling !== notice) {
             scroller.before(notice);
         } else if (!scroller && feed.lastElementChild !== notice) {
-            // AniList also places scrollers immediately after the feed.
             feed.append(notice);
         }
 
@@ -80,7 +79,6 @@ function promptActions(container, templates, restoreFocus) {
         const current = active.get(name);
 
         if (onClick) {
-            // A retired button must never gain a callback for a new search.
             const button = current ?? templates[name].cloneNode(true);
 
             button.onclick = onClick;
@@ -128,7 +126,6 @@ export function createLoadingPrompt({ document, view }, { onStop, onPause, onOpe
     function hasFocus(replacement) {
         const focused = document.activeElement;
 
-        // A cloned feed can carry a focused result without the original listeners.
         return panel.contains(focused) || notice.contains(focused)
             || (!!replacement && mountedResults(replacement).some(result => result.contains(focused)));
     }

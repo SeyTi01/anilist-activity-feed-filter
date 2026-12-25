@@ -18,19 +18,18 @@ function readBackup(settings) {
     return { label: '2.0 backup', settings, warnings: [] };
 }
 
-export function readPreferences(source, json = false) {
+export function readPreferences(source, requireJson = false) {
     if (!source.trim()) {
         throw new Error('Line 1. This copy is empty. Choose a saved file or configure filters manually.');
     }
 
-    if (json || source.trimStart().startsWith('{')) {
+    if (requireJson || source.trimStart().startsWith('{')) {
         let value;
 
         try {
             value = parseBackup(source);
         } catch (problem) {
-            // A bare 1.x object can have unquoted keys, comments or trailing commas.
-            if (json) {
+            if (requireJson) {
                 throw problem;
             }
         }

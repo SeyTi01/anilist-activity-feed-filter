@@ -25,6 +25,18 @@ describe('Applying manager preferences', () => {
         dom.dispose();
     });
 
+    it('keeps the feed button usable when the manager rejects menu registration', () => {
+        start({
+            ...manager.api,
+            registerMenuCommand() {
+                throw new Error('Menu permission denied');
+            },
+        });
+
+        editor.open();
+        expect(get('dialog')).to.exist;
+    });
+
     it('keeps the draft and skips the write when a lock request fails before its callback', async () => {
         start();
         dom.window.navigator.locks = {

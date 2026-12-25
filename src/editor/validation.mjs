@@ -62,7 +62,6 @@ export function showProblem({ body, summary, fix }, problem, { settings, page, e
     fix.hidden = !problem || here || (page === 'transfer' && !!review);
     showText(fix, problem?.page === 'repair' ? 'Review blank keywords' : 'Go to field');
 
-    // A feed must stay in Custom until its unfinished fields can be saved.
     const unfinishedDefaults = problem?.page === 'defaults';
 
     for (const control of body.querySelectorAll('.aff-feed-mode')) {

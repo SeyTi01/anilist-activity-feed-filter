@@ -23,7 +23,6 @@ export class EditorDraft {
     startReview(value, source) {
         validateSettings(value, { allowBlankKeywords: true });
 
-        // A review gets its own undo history. Discarding it restores the whole prior draft.
         return new EditorDraft(value, this.initialFeed, source);
     }
 
@@ -36,12 +35,11 @@ export class EditorDraft {
             return;
         }
 
-        // Capture the result on the first refresh. Navigation keeps Undo, later edits retire it.
-        const version = canonical(this.settings);
+        const currentSettings = canonical(this.settings);
 
-        this.checkpoint.version ??= version;
+        this.checkpoint.afterEdit ??= currentSettings;
 
-        if (this.checkpoint.version !== version) {
+        if (this.checkpoint.afterEdit !== currentSettings) {
             this.checkpoint = null;
         }
 

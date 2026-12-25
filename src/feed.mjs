@@ -56,7 +56,6 @@ function changedCards(feed, records) {
                 continue;
             }
 
-            // A removed wrapper may already be empty by the time the observer runs.
             if (!card || node.matches(ACTIVITY) || node.querySelector(ACTIVITY)) {
                 removed = true;
 
@@ -78,7 +77,6 @@ export function watchFeed(window, settings, {
     getSetupState,
 } = {}) {
     const { document } = window;
-    // Hidden cards can outlive a view switch or leave before the next observer callback.
     const marked = new Set();
     let shouldHide;
     let path;
@@ -146,7 +144,6 @@ export function watchFeed(window, settings, {
         shouldHide = null;
         marked.forEach(unmark);
         marked.clear();
-        // A cloned card may already carry a marker before the observer sees it.
         feed?.querySelectorAll(`[${FILTERED}]`).forEach(unmark);
     }
 
@@ -159,7 +156,6 @@ export function watchFeed(window, settings, {
             pruneEntries(feed, marked, unmark);
         }
 
-        // Removing a card breaks AniList's pending updates to that node.
         for (const entry of entries) {
             if (entry.toggleAttribute(FILTERED, shouldHide(entry))) {
                 marked.add(entry);
@@ -213,7 +209,6 @@ export function watchFeed(window, settings, {
     }
 
     function releaseFeed(leaving) {
-        // The feed can disappear for a render while its adjacent scroller stays mounted.
         previousTrigger = !leaving && loader?.trigger?.isConnected ? loader.trigger : null;
 
         if (leaving) {
@@ -282,7 +277,6 @@ export function watchFeed(window, settings, {
             watchView();
         }
 
-        // A scroller can appear or disappear independently of the cards it loads.
         const checkPagination = structureChanged || records.some(({ target }) => {
             const scroller = target.closest?.('.scroller');
 

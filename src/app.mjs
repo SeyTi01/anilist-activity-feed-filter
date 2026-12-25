@@ -59,7 +59,6 @@ export function initializeApp(window, manager = {}) {
     let active = initial.settings;
     let warning = storageNotice(initial);
     let editor;
-    let menu;
     let dismissedNotice;
     let disposed = false;
 
@@ -89,7 +88,6 @@ export function initializeApp(window, manager = {}) {
         onLeave: () => editor?.close(),
     });
 
-    // Keep the snapshot check and all manager writes together across AniList tabs.
     function withSaveLock(write) {
         const locks = window.navigator?.locks;
 
@@ -111,8 +109,6 @@ export function initializeApp(window, manager = {}) {
             write();
         }
 
-        // Firefox can reject the request after a userscript callback has run.
-        // Settle from the synchronous save first, preserving its original error.
         return new Promise((resolve, reject) => {
             locks.request(SETTINGS_KEY, { ifAvailable: true }, (lock) => {
                 try {
@@ -231,13 +227,15 @@ export function initializeApp(window, manager = {}) {
         return editor;
     }
 
-    if (manager.registerMenuCommand) {
+    function registerOptionalMenu() {
         try {
-            menu = manager.registerMenuCommand('Activity filters…', () => open());
+            return manager.registerMenuCommand('Activity filters…', () => open());
         } catch {
-            // The feed button remains available without the optional menu grant.
+            return null;
         }
     }
+
+    const menu = manager.registerMenuCommand ? registerOptionalMenu() : null;
 
     return () => {
         if (disposed) {

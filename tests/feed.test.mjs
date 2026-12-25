@@ -26,7 +26,7 @@ describe('Feed lifecycle', () => {
         }
     });
 
-    it('releases cards, styles, listeners and timers before another configuration starts', async () => {
+    it('clears markers even on unobserved clones and releases styles, listeners and timers before restarting', async () => {
         const { window, get, feed, append, clock, dispose } = createFeedDom({ cards: activities.unliked });
 
         try {
@@ -635,7 +635,7 @@ describe('Loading the current batch', () => {
     });
 
     for (const redraw of [false, true]) {
-        it('counts unique new activity links when AniList ' + (redraw ? 'redraws' : 'repeats') + ' existing cards', async () => {
+        it('counts only new IDs when AniList moves the permalink dropdown and ' + (redraw ? 'redraws' : 'repeats') + ' existing cards', async () => {
             dom = createEditorDom({ initial: defaultSettings() });
             const { get, feed, document, clicks, flush } = dom;
 
