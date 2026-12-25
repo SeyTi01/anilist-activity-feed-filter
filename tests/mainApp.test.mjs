@@ -3,12 +3,14 @@ import { convertLegacy, initializeApp } from '../src/index.mjs';
 import { activities, image, listActivity, textActivity, video, youtube, loadMore, scroller, settings, createFeedDom, createManager } from './fixtures/index.mjs';
 
 const { uncommented: liked, unliked } = activities;
-const flush = () => new Promise(resolve => setImmediate(resolve));
 
 describe('initializeApp', () => {
     let dom;
+    let stop;
     let document;
     let feed;
+    let append;
+    let flush;
     let clock;
     let clicks;
     let scrolls;
@@ -16,17 +18,12 @@ describe('initializeApp', () => {
 
     function start({ route, cards, after, remove = { unliked: true }, options, runOn } = {}) {
         dom = createFeedDom({ route, cards, after });
-        ({ document, feed, clock, clicks, visibleCards } = dom);
+        ({ document, feed, append, flush, clock, clicks, visibleCards } = dom);
         scrolls = 0;
         dom.window.addEventListener('scroll', () => scrolls++);
         const model = convertLegacy(settings({ remove, options, runOn }), '1.8.6').settings;
 
-        initializeApp(dom.window, createManager(model).api);
-    }
-
-    async function append(html) {
-        feed.insertAdjacentHTML('beforeend', html);
-        await flush();
+        stop = initializeApp(dom.window, createManager(model).api);
     }
 
     async function loadTenPages(card, lastPage = card) {
@@ -46,7 +43,10 @@ describe('initializeApp', () => {
         return document.querySelector('.anilist-feed-cancel');
     }
 
-    afterEach(() => dom.dispose());
+    afterEach(() => {
+        stop();
+        dom.dispose();
+    });
 
     it('combines reversed linked rules with case-insensitive strings', async () => {
         start({
@@ -320,16 +320,19 @@ describe('initializeApp', () => {
     });
 
     it('drops the previous load when AniList replaces the feed during a request', async () => {
-        start({ cards: unliked });
+        start({ cards: unliked + unliked });
         clock.tick(200);
         expect(clicks).to.have.length(1);
         const old = feed;
+        const detached = old.lastElementChild;
 
         feed = document.createElement('div');
         feed.className = 'activity-feed';
+        detached.remove();
         old.replaceWith(feed);
         await flush();
         expect(old.querySelector('[data-anilist-feed-filtered]')).to.be.null;
+        expect(detached.hasAttribute('data-anilist-feed-filtered')).to.be.false;
         expect(clock.countTimers()).to.equal(0);
         await append(liked + liked);
         clock.tick(200);
@@ -409,6 +412,16 @@ describe('initializeApp', () => {
         await append(unliked);
         clock.tick(200);
         expect(continueButton()).to.be.null;
+        expect(clicks).to.have.length(11);
+    });
+
+    it('keeps the ten-attempt limit when retrying a timed-out tenth request', async () => {
+        start({ cards: unliked });
+        await loadTenPages(unliked, '');
+        clock.tick(15000);
+        dom.get('.aff-retry').click();
+        expect(clicks).to.have.length(10);
+        continueButton().click();
         expect(clicks).to.have.length(11);
     });
 

@@ -1,32 +1,22 @@
 import { expect } from 'chai';
 import { defaultSettings, initializeApp } from '../src/index.mjs';
-import { activities, createEditorDom, createFeedDom, createManager } from './fixtures/index.mjs';
+import { activities, createEditorDom, createFeedDom, createManager, editorActions } from './fixtures/index.mjs';
 
 describe('Applying manager preferences', () => {
     let dom;
+    let editor;
+    let get;
     let manager;
     let stop;
-    const get = selector => dom.document.querySelector(selector);
 
     function start(api = manager.api) {
         stop = initializeApp(dom.window, api);
     }
 
-    function startWithStorageAccess(isAvailable) {
-        start({
-            ...manager.api,
-            getValue(key) {
-                if (!isAvailable()) {
-                    throw new Error('Try again');
-                }
-
-                return manager.api.getValue(key);
-            },
-        });
-    }
-
     beforeEach(() => {
         dom = createFeedDom({ cards: activities.uncommented });
+        editor = editorActions(dom);
+        get = dom.get;
         manager = createManager();
     });
 
@@ -54,13 +44,13 @@ describe('Applying manager preferences', () => {
             expect(get('.aff-open').title).to.include(warning);
             manager.open();
             manager.open();
-            expect(dom.document.querySelectorAll('dialog')).to.have.length(1);
+            expect(dom.all('dialog')).to.have.length(1);
             expect(get('dialog').textContent).to.include(warning);
             expect(get('#aff-tab-filters').getAttribute('aria-selected')).to.equal('true');
             expect(get('.aff-choices, .aff-reset')).to.be.null;
 
             if (status === 'unavailable' || status === 'newer') {
-                get('#aff-tab-defaults').click();
+                editor.selectTab('defaults');
                 get('.aff-choices input').click();
                 get('.aff-primary').click();
                 expect(get('.aff-primary').disabled).to.be.true;
@@ -83,12 +73,11 @@ describe('Applying manager preferences', () => {
 
         saved.shared.groups = [['uncommented']];
         manager.storage.save(saved);
-        let available = false;
-
-        startWithStorageAccess(() => available);
-        available = true;
+        manager.faults.throwOnRead = true;
+        start();
+        manager.faults.throwOnRead = false;
         manager.open();
-        get('#aff-tab-defaults').click();
+        editor.selectTab('defaults');
         expect(get('.aff-choices input').checked).to.be.true;
         expect(dom.visibleCards()).to.have.length(1);
         get('.aff-cancel').click();
@@ -112,14 +101,13 @@ describe('Applying manager preferences', () => {
         expect(get('.aff-feed-mode')).to.be.null;
         expect(get('.aff-scope').textContent).to.include('No feeds');
         get('.aff-choices input').click();
-        get('#aff-tab-filters').click();
+        editor.selectTab('filters');
         expect(get('.aff-feed-mode').value).to.equal('disabled');
         expect(get('.aff-summary').textContent).to.include('Disabled');
         expect(get('.aff-breakdown').hidden).to.be.true;
-        get('#aff-tab-defaults').click();
+        editor.selectTab('defaults');
         expect(get('.aff-choices input').checked).to.be.true;
-        get('.aff-actions .aff-primary').click();
-        await Promise.resolve();
+        await editor.apply();
         const { settings } = manager.storage.read();
 
         expect(settings.shared.groups).to.deep.equal([['uncommented']]);
@@ -136,8 +124,7 @@ describe('Applying manager preferences', () => {
         start();
         expect(get('.aff-later')).not.to.be.null;
         get('.aff-configure').click();
-        get('.aff-actions .aff-primary').click();
-        await Promise.resolve();
+        await editor.apply();
         expect(dom.document.activeElement).to.equal(get('.aff-open'));
         expect(get('.aff-state').textContent).to.include('0 rules').and.to.include('Auto-load');
         expect(get('.aff-open').title).to.include('Automatic loading is on');
@@ -151,19 +138,18 @@ describe('Applying manager preferences', () => {
 
     it('keeps working filters on a temporary read failure and clears the alert after a successful Resume', () => {
         const saved = defaultSettings();
-        let available = true;
 
         saved.shared.groups = [['uncommented']];
         manager.storage.save(saved);
-        startWithStorageAccess(() => available);
+        start();
         get('.aff-pause').click();
-        available = false;
+        manager.faults.throwOnRead = true;
         get('.aff-pause').click();
         expect(dom.visibleCards()).to.be.empty;
         expect(get('.aff-state').textContent).to.equal('Needs attention');
         expect(get('.aff-open').title).to.include('permissions');
         get('.aff-pause').click();
-        available = true;
+        manager.faults.throwOnRead = false;
         get('.aff-pause').click();
         expect(get('.aff-state').textContent).to.equal('1 rule');
         expect(dom.visibleCards()).to.be.empty;
@@ -203,8 +189,7 @@ describe('Applying manager preferences', () => {
         get('.aff-remove-blank-keywords').click();
         expect(manager.storage.read().settings).to.deep.equal(saved);
         expect(get('.aff-summary').textContent).to.include('No comments');
-        get('.aff-primary').click();
-        await Promise.resolve();
+        await editor.apply();
         expect(dom.visibleCards()).to.be.empty;
         expect(get('.aff-state').textContent).to.equal('1 rule');
         const { settings, previous } = manager.storage.read();
@@ -213,7 +198,7 @@ describe('Applying manager preferences', () => {
         expect(settings.feeds.profile.custom).to.deep.include({ groups: [['gifs']], keywords: [] });
         expect(previous).to.deep.equal(saved);
         manager.open();
-        get('#aff-tab-transfer').click();
+        editor.selectTab('transfer');
         get('.aff-restore').click();
         focusSharedKeyword('.aff-fix-field');
         get('.aff-cancel').click();
@@ -225,31 +210,20 @@ describe('Applying manager preferences', () => {
 
         initial.shared.groups = [['uncommented']];
         manager.storage.save(initial);
-        let blocked = true;
-
-        start({
-            ...manager.api,
-            setValue(key, value) {
-                if (!blocked) {
-                    manager.api.setValue(key, value);
-                }
-            },
-        });
-
+        manager.faults.ignoreWrites = true;
+        start();
         expect(dom.visibleCards()).to.be.empty;
         manager.open();
-        get('#aff-tab-defaults').click();
+        editor.selectTab('defaults');
         get('.aff-choices input').click();
-        get('.aff-primary').click();
-        await Promise.resolve();
+        await editor.apply();
         expect(get('footer .aff-error').textContent).to.include('verify').and.to.include('permissions').and.not.to.include('previous');
         expect(get('.aff-state').textContent).to.equal('Needs attention');
         expect(get('.aff-choices input').checked).to.be.false;
         expect(manager.storage.read().settings).to.deep.equal(initial);
         expect(dom.visibleCards()).to.be.empty;
-        blocked = false;
-        get('.aff-primary').click();
-        await Promise.resolve();
+        manager.faults.ignoreWrites = false;
+        await editor.apply();
         expect(get('dialog')).to.be.null;
         expect(manager.storage.read().settings).to.deep.equal(defaultSettings());
         expect(get('.aff-state').textContent).to.include('0 rules');
@@ -273,21 +247,20 @@ describe('Applying manager preferences', () => {
         start();
         manager.open();
         expect(get('.aff-notice, .aff-restore')).to.be.null;
-        get('#aff-tab-defaults').click();
+        editor.selectTab('defaults');
         get('.aff-choices input').click();
-        get('#aff-tab-transfer').click();
+        editor.selectTab('transfer');
         get('.aff-restore').click();
         expect(get('.aff-review').textContent).to.include('before your last saved change').and.to.include('No comments');
         expect(get('.aff-compare').textContent).to.include('5').and.to.include('Saved · 2');
         expect(dom.visibleCards()).to.have.length(1);
         get('.aff-discard').click();
-        get('#aff-tab-defaults').click();
+        editor.selectTab('defaults');
         expect(get('.aff-choices input').checked).to.be.true;
         expect(manager.values).to.deep.equal(before);
-        get('#aff-tab-transfer').click();
+        editor.selectTab('transfer');
         get('.aff-restore').click();
-        get('.aff-actions .aff-primary').click();
-        await Promise.resolve();
+        await editor.apply();
         expect(manager.storage.read().settings).to.deep.equal(first);
         expect(manager.storage.read().previous).to.deep.equal(defaultSettings());
         expect(get('.aff-banner')).to.be.null;
@@ -311,7 +284,7 @@ describe('Applying manager preferences', () => {
         get('.aff-cancel').click();
         manager.open();
         expect(get('.aff-notice')).to.be.null;
-        get('#aff-tab-transfer').click();
+        editor.selectTab('transfer');
         get('.aff-restore').click();
         expect(get('.aff-review').textContent).to.include('last working copy');
         expect(manager.values).to.deep.equal(before);
@@ -329,22 +302,21 @@ describe('Applying manager preferences', () => {
         get('.aff-restore').click();
         expect(get('.aff-notice').hidden).to.be.true;
         expect(get('.aff-review').textContent).to.include('No comments');
-        get('#aff-tab-filters').click();
+        editor.selectTab('filters');
         expect(get('.aff-choices')).to.be.null;
-        get('#aff-tab-defaults').click();
+        editor.selectTab('defaults');
         expect(get('.aff-choices input').checked).to.be.true;
         get('.aff-cancel').click();
         expect(dom.visibleCards()).to.have.length(1);
         expect(manager.storage.read().status).to.equal('damaged');
         manager.open();
         get('.aff-restore').click();
-        get('.aff-primary').click();
-        await Promise.resolve();
+        await editor.apply();
         expect(manager.storage.read().settings).to.deep.equal(first);
         expect(dom.visibleCards()).to.be.empty;
         manager.open();
         expect(get('.aff-notice')).to.be.null;
-        get('#aff-tab-transfer').click();
+        editor.selectTab('transfer');
         expect(get('.aff-restore')).to.be.null;
     });
 });
@@ -391,8 +363,8 @@ describe('Settings shared between two tabs', () => {
 
         first.window.navigator.locks = locks;
         second.window.navigator.locks = locks;
-        first.openDefaults();
-        second.openDefaults();
+        first.open('defaults');
+        second.open('defaults');
         first.check('Images');
         second.check('GIFs');
         const write = manager.values.set.bind(manager.values);
@@ -420,10 +392,10 @@ describe('Settings shared between two tabs', () => {
     });
 
     it('retains a stale draft without overwriting another tab’s minimum and explicitly reloads before retry', async () => {
-        first.openDefaults();
+        first.open('defaults');
         second.open();
         first.check('Images');
-        second.get('#aff-tab-preferences').click();
+        second.selectTab('preferences');
         second.change('input[type="number"]', '7');
         await second.apply();
         const latest = new Map(manager.values);
@@ -432,13 +404,13 @@ describe('Settings shared between two tabs', () => {
         expect(manager.values).to.deep.equal(latest);
         expect(first.get('.aff-summary').textContent).to.include('Images');
         expect(first.visibleCards()).to.have.length(2);
-        first.get('#aff-tab-preferences').click();
+        first.selectTab('preferences');
         expect(first.get('input[type="number"]').value).to.equal('1');
         first.get('.aff-reload').click();
         expect(first.get('.aff-summary').textContent).not.to.include('Images');
-        first.get('#aff-tab-preferences').click();
+        first.selectTab('preferences');
         expect(first.get('input[type="number"]').value).to.equal('7');
-        first.get('#aff-tab-defaults').click();
+        first.selectTab('defaults');
         first.check('Images');
         await first.apply();
         expect(first.visibleCards()).to.have.length(1);
@@ -448,10 +420,9 @@ describe('Settings shared between two tabs', () => {
 
     it('does not replace a newer save with a stale recovery review', async () => {
         manager.storage.save({ ...defaultSettings(), targetLoadCount: 6 });
-        first.open();
-        first.get('#aff-tab-transfer').click();
+        first.open('transfer');
         first.get('.aff-restore').click();
-        second.openDefaults();
+        second.open('defaults');
         second.check('Images');
         await second.apply();
         const latest = new Map(manager.values);
@@ -459,9 +430,9 @@ describe('Settings shared between two tabs', () => {
         await first.apply();
         expect(first.get('.aff-review').textContent).to.include('No comments');
         expect(first.get('.aff-reload')).not.to.be.null;
-        first.get('#aff-tab-preferences').click();
+        first.selectTab('preferences');
         first.change('input[type="number"]', '');
-        first.get('#aff-tab-transfer').click();
+        first.selectTab('transfer');
         first.get('.aff-fix-field').click();
         first.change('input[type="number"]', '6');
         expect(first.get('.aff-reload')).not.to.be.null;
@@ -472,7 +443,7 @@ describe('Settings shared between two tabs', () => {
     it('reads the newest rules on Resume so the feed and editor agree without another save', async () => {
         first.get('.aff-pause').click();
         expect(first.visibleCards()).to.have.length(3);
-        second.openDefaults();
+        second.open('defaults');
         second.check('Images');
         await second.apply();
         const latest = new Map(manager.values);

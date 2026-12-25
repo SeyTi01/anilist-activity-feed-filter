@@ -45,6 +45,12 @@ function textActivity(markdown, { message = false, ...counts } = {}) {
         </div>`, counts);
 }
 
+function markCopies(cards, id = '123') {
+    for (const card of cards) {
+        card.dataset.activityId = id;
+    }
+}
+
 const image = '<p><img src="https://example.org/still.png" alt=""></p>';
 const video = '<center><video muted loop autoplay controls><source src="https://example.org/clip.webm"></video></center>';
 const youtube = '<p><lite-youtube class="youtube" videoid="example"><button type="button"></button></lite-youtube></p>';
@@ -66,4 +72,4 @@ const activities = {
     containsStrings: listActivity('String1 String2'),
 };
 
-export { activities, listActivity, textActivity, image, video, youtube };
+export { activities, listActivity, textActivity, markCopies, image, video, youtube };

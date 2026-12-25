@@ -15,14 +15,14 @@ describe('Activity content in the preview and applied filters', () => {
         const initial = convertLegacy(settings({ remove: { containsStrings: ['planning'] } }), '1.8.5').settings;
 
         dom = createEditorDom({ initial, cards: listActivity('Cowboy Bebop', { likes: 123 }), after: '' });
-        const { openDefaults, get, change, check, apply, visibleCards, flush, document } = dom;
+        const { open, get, change, check, apply, visibleCards, flush, document } = dom;
         const field = '[aria-label="Keyword 1, term 1"]';
         const status = get('.status');
 
         status.firstChild.data = 'Plans to watch\n\t';
         status.insertAdjacentHTML('afterend', '<div class="entry-dropdown el-dropdown"><ul class="el-dropdown-menu" hidden><li>Set as Planning</li></ul></div>');
         await flush();
-        openDefaults();
+        open('defaults');
 
         for (const phrase of ['planning', 'Example', 'minute ago', '123']) {
             change(field, phrase);
@@ -36,7 +36,7 @@ describe('Activity content in the preview and applied filters', () => {
         document.body.append(get('.el-dropdown-menu'));
         await flush();
         expect(visibleCards()).to.be.empty;
-        openDefaults();
+        open('defaults');
         change(field, 'plans to watch Cowboy Bebop');
         expect(get('.aff-count').textContent).to.include('1 of 1');
         check('Match case');

@@ -1,29 +1,29 @@
 import { expect } from 'chai';
 import { convertLegacy, defaultSettings, watchFeed } from '../src/index.mjs';
-import { activities, createEditorDom, createFeedDom, image, loadMore, scroller, settings, textActivity } from './fixtures/index.mjs';
+import { activities, createEditorDom, createFeedDom, image, loadMore, markCopies, scroller, settings, textActivity } from './fixtures/index.mjs';
 
 describe('Feed lifecycle', () => {
     it('releases cards, styles, listeners and timers before another configuration starts', async () => {
-        const { window, document, feed, clock, dispose } = createFeedDom({ cards: activities.unliked });
+        const { window, get, feed, append, clock, dispose } = createFeedDom({ cards: activities.unliked });
 
         try {
-            const load = document.querySelector('.load-more');
+            const load = get('.load-more');
             const card = feed.firstElementChild;
             const first = watchFeed(window, convertLegacy(settings({ remove: { unliked: true } }), '1.8.6').settings);
 
             expect(window.getComputedStyle(card).display).to.equal('none');
             load.click();
-            expect(document.querySelector('.anilist-feed-cancel')).to.exist;
+            expect(get('.anilist-feed-cancel')).to.exist;
+            feed.append(card.cloneNode(true));
             first.dispose();
-            expect(card.hasAttribute('data-anilist-feed-filtered')).to.be.false;
-            expect(document.querySelector('style, .aff-loading')).to.be.null;
+            expect(feed.querySelector('[data-anilist-feed-filtered]')).to.be.null;
+            expect(get('style, .aff-loading')).to.be.null;
             expect(clock.countTimers()).to.equal(0);
 
             load.click();
             window.dispatchEvent(new window.PopStateEvent('popstate'));
-            feed.insertAdjacentHTML('beforeend', activities.images);
-            await new Promise(resolve => setImmediate(resolve));
-            expect(document.querySelector('[data-anilist-feed-filtered], .aff-loading')).to.be.null;
+            await append(activities.images);
+            expect(get('[data-anilist-feed-filtered], .aff-loading')).to.be.null;
             expect(clock.countTimers()).to.equal(0);
 
             const second = watchFeed(window, convertLegacy(settings({ remove: { images: true } }), '1.8.6').settings);
@@ -38,7 +38,13 @@ describe('Feed lifecycle', () => {
 });
 
 describe('Loading the current batch', () => {
+    const viewHeader = '<h2 class="section-header"><div class="feed-select"><div class="feed-type-toggle"><div class="active">Global</div><div>Self</div></div></div></h2>';
     let dom;
+
+    function selectView(tab) {
+        tab.parentElement.querySelector('.active').classList.remove('active');
+        tab.classList.add('active');
+    }
 
     afterEach(() => dom.dispose());
 
@@ -91,6 +97,55 @@ describe('Loading the current batch', () => {
         expect(get('.aff-loading')).to.be.null;
     });
 
+    it('replaces cloned results and restores focus to the new feed controls', async () => {
+        const initial = defaultSettings();
+        const cards = '<h2 class="section-header">Recent activity</h2>' + activities.uncommented;
+
+        initial.shared.groups = [['uncommented']];
+        dom = createEditorDom({ initial, cards, after: '' });
+        const { get, all, clock, feed, document, flush } = dom;
+
+        clock.tick(200);
+        const replacement = feed.cloneNode(true);
+
+        feed.replaceWith(replacement);
+        get('.aff-edit-filters').focus();
+        await flush();
+        expect(document.activeElement).to.equal(get('.aff-open'));
+        clock.tick(200);
+        expect(all('.aff-feed-status')).to.have.length(1);
+        get('.aff-pause-filters').click();
+        expect(get('.aff-pause').textContent).to.equal('Resume');
+    });
+
+    it('retires Scroll and Retry controls when AniList replaces the feed', async () => {
+        dom = createEditorDom({ initial: defaultSettings(), cards: activities.text });
+        const { get, feed, window, clock, clicks, flush } = dom;
+        const trigger = get('.load-more');
+        let scrolls = 0;
+
+        trigger.getBoundingClientRect = () => ({ top: window.innerHeight + 1 });
+        trigger.scrollIntoView = () => scrolls++;
+        clock.tick(200);
+        const scroll = get('.aff-scroll');
+
+        clock.tick(15000);
+        const retry = get('.aff-retry');
+
+        feed.replaceWith(feed.cloneNode(true));
+        await flush();
+        clock.tick(200);
+        scroll.click();
+        expect(scrolls).to.equal(0);
+        get('.aff-scroll').click();
+        expect(scrolls).to.equal(1);
+        clock.tick(15000);
+        retry.click();
+        expect(clicks).to.have.length(2);
+        get('.aff-retry').click();
+        expect(clicks).to.have.length(3);
+    });
+
     it('explains a fully filtered last page and offers to edit or reveal its activities', async () => {
         const initial = defaultSettings();
 
@@ -123,12 +178,11 @@ describe('Loading the current batch', () => {
 
     it('retries a timeout without counting older activities or losing manual progress and focus', async () => {
         dom = createEditorDom({ initial: defaultSettings(), cards: activities.text.repeat(2) });
-        const { get, clock, feed, clicks, flush, document } = dom;
+        const { get, clock, feed, append, clicks, flush, document } = dom;
 
         clock.tick(200);
         get('.load-more').click();
-        feed.insertAdjacentHTML('beforeend', activities.text);
-        await flush();
+        await append(activities.text);
         clock.tick(200);
         expect(clicks).to.have.length(2);
         get('.anilist-feed-cancel').focus();
@@ -148,8 +202,7 @@ describe('Loading the current batch', () => {
         expect(get('.aff-feed-status')).to.be.null;
         expect(document.activeElement).to.equal(get('.anilist-feed-cancel'));
         expect(get('.aff-loading').textContent).to.include('1 of 2 found · new activities');
-        feed.insertAdjacentHTML('beforeend', activities.text);
-        await flush();
+        await append(activities.text);
         clock.tick(200);
         expect(get('.aff-loading, .aff-feed-status')).to.be.null;
         expect(document.activeElement).to.equal(get('.aff-open'));
@@ -188,12 +241,11 @@ describe('Loading the current batch', () => {
 
         initial.shared.groups = [['uncommented']];
         dom = createEditorDom({ initial, cards: activities.uncommented });
-        const { get, clock, clicks, feed, flush, document } = dom;
+        const { get, clock, clicks, append, document } = dom;
 
         for (let page = 0; page < 10; page++) {
             clock.tick(200);
-            feed.insertAdjacentHTML('beforeend', activities.uncommented);
-            await flush();
+            await append(activities.uncommented);
         }
 
         clock.tick(200);
@@ -202,8 +254,7 @@ describe('Loading the current batch', () => {
         dismiss.focus();
         dismiss.click();
         expect(document.activeElement).to.equal(get('.aff-open'));
-        feed.insertAdjacentHTML('beforeend', activities.uncommented);
-        await flush();
+        await append(activities.uncommented);
         clock.tick(200);
         expect(clicks).to.have.length(10);
         expect(get('.aff-loading')).to.be.null;
@@ -240,23 +291,61 @@ describe('Loading the current batch', () => {
         expect(clock.countTimers()).to.equal(0);
     });
 
-    it('restarts on a native view change and ends the previous search immediately, including on an empty view', async () => {
-        const header = '<h2 class="section-header"><div class="feed-select"><div class="feed-type-toggle"><div class="active">Global</div><div>Self</div></div></div></h2>';
+    it('observes only the current parent view switch even when the feed has its own heading', async () => {
+        const cards = '<h2 class="section-header">Recent activity</h2>' + activities.text;
 
+        dom = createEditorDom({ initial: defaultSettings(), cards });
+        const { get, feed, clock, flush, document } = dom;
+
+        feed.insertAdjacentHTML('beforebegin', viewHeader);
+        await flush();
+        clock.tick(200);
+        expect(get('.aff-loading')).to.exist;
+        const old = get('.feed-type-toggle');
+        const aside = document.createElement('aside');
+
+        document.body.append(aside);
+        aside.append(old.closest('h2'));
+        feed.insertAdjacentHTML('beforebegin', viewHeader);
+        await flush();
+        selectView(old.lastElementChild);
+        await flush();
+        expect(get('.aff-loading')).to.exist;
+        selectView(get('.feed-type-toggle').lastElementChild);
+        await flush();
+        expect(get('.aff-loading')).to.be.null;
+        expect(clock.countTimers()).to.equal(0);
+    });
+
+    it('releases hidden cards even when AniList clears the old view after switching tabs', async () => {
+        const initial = defaultSettings();
+        const cards = viewHeader + '<section>' + activities.uncommented + '</section>';
+
+        initial.shared.groups = [['uncommented']];
+        dom = createEditorDom({ initial, cards });
+        const { get, flush } = dom;
+        const wrapper = get('section');
+        const card = wrapper.firstElementChild;
+
+        expect(card.hasAttribute('data-anilist-feed-filtered')).to.be.true;
+        selectView(get('.feed-type-toggle').lastElementChild);
+        await flush();
+        wrapper.remove();
+        wrapper.replaceChildren();
+        await flush();
+        expect(card.hasAttribute('data-anilist-feed-filtered')).to.be.false;
+    });
+
+    it('restarts on a native view change and ends the previous search immediately, including on an empty view', async () => {
         dom = createEditorDom({
             route: '/anime/1/Cowboy-Bebop/social',
             initial: defaultSettings(),
-            cards: header + activities.text + activities.text + scroller,
+            cards: viewHeader + activities.text + activities.text + scroller,
             after: '',
         });
 
-        const { get, all, feed, clicks, clock, flush } = dom;
+        const { get, all, append, clicks, clock, flush } = dom;
         const [global, self] = all('.feed-type-toggle > div');
-
-        function select(tab) {
-            get('.feed-type-toggle > .active').classList.remove('active');
-            tab.classList.add('active');
-        }
 
         function emptyView() {
             all('.activity-entry, .scroller').forEach(element => element.remove());
@@ -264,16 +353,15 @@ describe('Loading the current batch', () => {
 
         clock.tick(200);
         expect(clicks).to.be.empty;
-        select(self);
+        selectView(self);
         emptyView();
         await flush();
-        select(global);
-        feed.insertAdjacentHTML('beforeend', activities.text + scroller);
-        await flush();
+        selectView(global);
+        await append(activities.text + scroller);
         clock.tick(200);
         expect(clicks).to.have.length(1);
         expect(get('.anilist-feed-cancel')).to.exist;
-        select(self);
+        selectView(self);
         await flush();
         expect(get('.aff-loading')).to.be.null;
         get('.markdown').textContent = 'Old Global card updated while Self is loading';
@@ -285,10 +373,9 @@ describe('Loading the current batch', () => {
         clock.tick(16000);
         expect(clicks).to.have.length(1);
         expect(clock.countTimers()).to.equal(0);
-        select(global);
+        selectView(global);
         await flush();
-        feed.insertAdjacentHTML('beforeend', activities.text + scroller);
-        await flush();
+        await append(activities.text + scroller);
         clock.tick(200);
         expect(clicks).to.have.length(2);
     });
@@ -300,14 +387,13 @@ describe('Loading the current batch', () => {
 
             initial.shared.groups = [['images']];
             dom = createEditorDom({ initial, cards: page });
-            const { get, feed, clock, clicks, flush } = dom;
+            const { get, feed, append, clock, clicks, flush } = dom;
 
             clock.tick(500);
 
             if (manual) {
                 get('.load-more').click();
-                feed.insertAdjacentHTML('beforeend', page);
-                await flush();
+                await append(page);
                 clock.tick(500);
             }
 
@@ -448,13 +534,27 @@ describe('Loading the current batch', () => {
 
         clock.tick(200);
 
-        for (const card of all('.activity-entry')) {
-            card.dataset.activityId = '123';
-        }
-
+        markCopies(all('.activity-entry'));
         await flush();
         clock.tick(200);
         expect(clicks).to.have.length(1);
+    });
+
+    it('releases a card moved into a reply without counting it towards the feed target', async () => {
+        const initial = defaultSettings();
+
+        initial.shared.groups = [['uncommented']];
+        dom = createEditorDom({ initial, cards: activities.text + activities.uncommented });
+        const { get, feed, clock, clicks, flush } = dom;
+        const moved = feed.lastElementChild;
+
+        expect(moved.hasAttribute('data-anilist-feed-filtered')).to.be.true;
+        get('.reply-wrap').append(moved);
+        await flush();
+        clock.tick(200);
+        expect(moved.hasAttribute('data-anilist-feed-filtered')).to.be.false;
+        expect(clicks).to.have.length(1);
+        expect(get('.aff-loading').textContent).to.include('1 of 2 found');
     });
 
     it('drops cards from a detached wrapper even when AniList immediately clears that wrapper', async () => {

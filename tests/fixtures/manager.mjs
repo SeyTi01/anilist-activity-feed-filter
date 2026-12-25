@@ -3,9 +3,20 @@ import { createStorage } from '../../src/storage.mjs';
 export function createManager(initial) {
     const values = new Map();
     const commands = new Map();
+    const faults = { throwOnRead: false, ignoreWrites: false };
     const api = {
-        getValue: key => values.get(key),
-        setValue: (key, value) => values.set(key, value),
+        getValue(key) {
+            if (faults.throwOnRead) {
+                throw new Error('Try again');
+            }
+
+            return values.get(key);
+        },
+        setValue(key, value) {
+            if (!faults.ignoreWrites) {
+                values.set(key, value);
+            }
+        },
         registerMenuCommand(label, action) {
             commands.set(label, action);
 
@@ -20,5 +31,5 @@ export function createManager(initial) {
         storage.save(initial);
     }
 
-    return { api, storage, values, commands, open: () => commands.get('Activity filters…')() };
+    return { api, storage, values, commands, faults, open: () => commands.get('Activity filters…')() };
 }

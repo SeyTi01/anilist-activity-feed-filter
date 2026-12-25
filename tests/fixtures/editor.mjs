@@ -2,30 +2,24 @@ import { initializeApp } from '../../src/app.mjs';
 import { createFeedDom } from './feedDom.mjs';
 import { createManager } from './manager.mjs';
 
-export function createEditorDom({ initial, manager = createManager(initial), ...options } = {}) {
-    const dom = createFeedDom(options);
-    const { document, window } = dom;
-    const get = selector => document.querySelector(selector);
-    const all = selector => Array.from(document.querySelectorAll(selector));
-    const stop = initializeApp(window, manager.api);
-    const flush = () => new Promise(resolve => setImmediate(resolve));
+export function editorActions({ window, get, byText, flush }) {
+    function selectTab(page) {
+        get('#aff-tab-' + page).click();
+    }
 
-    function open() {
+    function open(page) {
         const button = get('.aff-open');
 
         button.focus();
         button.click();
-    }
 
-    function openDefaults() {
-        open();
-        get('#aff-tab-defaults').click();
+        if (page) {
+            selectTab(page);
+        }
     }
 
     function check(name) {
-        const label = all('.aff-dialog label').find(node => node.textContent === name);
-
-        label.querySelector('input').click();
+        byText('.aff-dialog label', name).querySelector('input').click();
     }
 
     function change(selector, value) {
@@ -40,10 +34,17 @@ export function createEditorDom({ initial, manager = createManager(initial), ...
         await flush();
     }
 
+    return { open, selectTab, check, change, apply };
+}
+
+export function createEditorDom({ initial, manager = createManager(initial), ...options } = {}) {
+    const dom = createFeedDom(options);
+    const stop = initializeApp(dom.window, manager.api);
+
     function dispose() {
         stop();
         dom.dispose();
     }
 
-    return { ...dom, manager, get, all, open, openDefaults, check, change, apply, flush, stop, dispose };
+    return { ...dom, ...editorActions(dom), manager, stop, dispose };
 }

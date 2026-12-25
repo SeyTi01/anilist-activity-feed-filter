@@ -25,6 +25,19 @@ async function chooseFile({ window, get, flush }, source, name = 'settings.txt',
     await flush();
 }
 
+function chooseBackup(dom, backup = defaultSettings(), selector) {
+    return chooseFile(dom, exportPreferences(backup), 'backup.json', selector);
+}
+
+function damagedManager() {
+    const manager = createManager(defaultSettings());
+
+    manager.storage.save({ ...defaultSettings(), targetLoadCount: 5 });
+    manager.values.set('activityFeedFilter.settings', 'broken');
+
+    return manager;
+}
+
 describe('Setup, import review and recovery', () => {
     let dom;
 
@@ -49,7 +62,7 @@ describe('Setup, import review and recovery', () => {
         await flush();
         expect(get('.aff-banner')).to.be.null;
         manager.open();
-        get('#aff-tab-transfer').click();
+        dom.selectTab('transfer');
         expect(get('details').textContent).to.include('another browser').and.to.include('cannot recover');
         get('.aff-cancel').click();
         await clock.tickAsync(16000);
@@ -86,7 +99,7 @@ describe('Setup, import review and recovery', () => {
         expect(host.shadowRoot).to.be.null;
         expect(get('.aff-file').disabled).to.be.false;
         expect(get('.aff-file').closest('[hidden]')).to.be.null;
-        await chooseFile(dom, exportPreferences(defaultSettings()), 'backup.json');
+        await chooseBackup(dom);
         expect(host.isConnected).to.be.false;
         expect(clock.countTimers()).to.equal(0);
         expect(get('.aff-review')).to.exist;
@@ -99,20 +112,19 @@ describe('Setup, import review and recovery', () => {
         const source = JSON.stringify(settings({ remove: { images: true } }));
         const minimum = 'input[type="number"]';
 
-        open();
-        get('#aff-tab-preferences').click();
+        open('preferences');
         change(minimum, '17');
-        get('#aff-tab-transfer').click();
+        dom.selectTab('transfer');
         await chooseFile(dom, source);
         get('.aff-back').click();
         expect(document.activeElement).to.equal(get('.aff-file'));
         expect(get('.aff-include')).to.be.null;
         expect(get('.aff-paste').closest('[hidden]')).to.be.null;
         await chooseFile(dom, source);
-        await chooseFile(dom, exportPreferences(defaultSettings()), 'backup.json', '.aff-another-file');
+        await chooseBackup(dom, defaultSettings(), '.aff-another-file');
         expect(get('.aff-review h3').textContent).to.include('2.0 backup');
         get('.aff-discard').click();
-        get('#aff-tab-preferences').click();
+        dom.selectTab('preferences');
         expect(get(minimum).value).to.equal('17');
         expect(manager.values.size).to.equal(0);
     });
@@ -128,8 +140,7 @@ describe('Setup, import review and recovery', () => {
         const before = new Map(manager.values);
 
         expect(get('.aff-banner')).to.be.null;
-        open();
-        get('#aff-tab-transfer').click();
+        open('transfer');
         await chooseFile(dom, 'const config = { remove: privateExpression() };');
         expect(get('.aff-body .aff-error').textContent).to.include('Line 1').and.not.to.include('privateExpression');
         expect(get('.aff-actions .aff-primary').disabled).to.be.true;
@@ -147,7 +158,7 @@ describe('Setup, import review and recovery', () => {
         expect(get('.aff-count').textContent).to.include('2 of 3');
         expect(get('.aff-reviewing').hidden).to.be.false;
         expect(get('.aff-reviewing button').hidden).to.be.true;
-        dom.all('.aff-review button').find(button => button.textContent === 'Edit defaults').click();
+        dom.byText('.aff-review button', 'Edit defaults').click();
         expect(dom.document.activeElement).to.equal(get('#aff-tab-defaults'));
         check('Text only');
         expect(get('.aff-reviewing').textContent).to.include('Editing import');
@@ -166,42 +177,38 @@ describe('Setup, import review and recovery', () => {
     });
 
     it('keeps recovery from replacing an import review while editing its draft', async () => {
-        const manager = createManager(defaultSettings());
+        const manager = damagedManager();
 
-        manager.storage.save({ ...defaultSettings(), targetLoadCount: 5 });
-        manager.values.set('activityFeedFilter.settings', 'broken');
         dom = createEditorDom({ manager });
         const { open, get, change } = dom;
 
         open();
         expect(get('.aff-notice .aff-restore').hidden).to.be.false;
-        get('#aff-tab-transfer').click();
-        await chooseFile(dom, exportPreferences(defaultSettings()), 'backup.json');
-        get('#aff-tab-preferences').click();
+        dom.selectTab('transfer');
+        await chooseBackup(dom);
+        dom.selectTab('preferences');
         change('input[type="number"]', '17');
         expect(get('.aff-notice .aff-restore').hidden).to.be.true;
-        get('#aff-tab-transfer').click();
+        dom.selectTab('transfer');
         expect(get('.aff-review').textContent).to.include('17');
         get('.aff-discard').click();
-        get('#aff-tab-filters').click();
+        dom.selectTab('filters');
         expect(get('.aff-notice .aff-restore').hidden).to.be.false;
         expect(manager.storage.read().status).to.equal('damaged');
     });
 
     it('restores the unresolved recovery notice and earlier draft after discarding a review', () => {
-        const manager = createManager(defaultSettings());
+        const manager = damagedManager();
 
-        manager.storage.save({ ...defaultSettings(), targetLoadCount: 5 });
-        manager.values.set('activityFeedFilter.settings', 'broken');
         dom = createEditorDom({ manager, after: '' });
-        const { openDefaults, get, check, document } = dom;
+        const { open, get, check, document } = dom;
         const before = new Map(manager.values);
 
-        openDefaults();
+        open('defaults');
         check('Images');
         get('.aff-notice .aff-restore').click();
         expect(document.activeElement).to.equal(get('.aff-review h3'));
-        dom.all('.aff-review button').find(button => button.textContent === 'Edit preferences').click();
+        dom.byText('.aff-review button', 'Edit preferences').click();
         expect(document.activeElement).to.equal(get('#aff-tab-preferences'));
         expect(get('.aff-reviewing').hidden).to.be.false;
         expect(get('.aff-reviewing').textContent).to.include('Reviewing previous settings');
@@ -209,49 +216,49 @@ describe('Setup, import review and recovery', () => {
         get('.aff-reviewing button').click();
         get('.aff-discard').click();
         expect(get('.aff-reviewing').hidden).to.be.true;
-        get('#aff-tab-defaults').click();
+        dom.selectTab('defaults');
         expect(get('.aff-notice').hidden).to.be.false;
         expect(get('.aff-notice').textContent).to.include('damaged');
         expect(get('.aff-notice .aff-restore').hidden).to.be.false;
         expect(get('.aff-summary').textContent).to.include('Images');
         get('.aff-dismiss').click();
-        get('#aff-tab-transfer').click();
+        dom.selectTab('transfer');
         get('.aff-restore').click();
         get('.aff-discard').click();
-        get('#aff-tab-filters').click();
+        dom.selectTab('filters');
         expect(get('.aff-notice')).to.be.null;
         expect(manager.values).to.deep.equal(before);
     });
 
     it('links incomplete review edits to the exact field and compares only a complete draft', async () => {
         dom = createEditorDom();
-        const { get, all, document, change, manager } = dom;
+        const { get, document, change, manager } = dom;
         const minimum = 'input[type="number"]';
         const second = '[aria-label="Group 1, condition 2"]';
 
         get('.aff-import').click();
-        await chooseFile(dom, exportPreferences(defaultSettings()), 'backup.json');
-        get('#aff-tab-preferences').click();
+        await chooseBackup(dom);
+        dom.selectTab('preferences');
         change(minimum, '');
-        get('#aff-tab-transfer').click();
+        dom.selectTab('transfer');
         expect(get('.aff-compare')).to.be.null;
         expect(get('.aff-review').textContent).to.include('Incomplete').and.to.include('minimum');
         get('.aff-fix-field').click();
         expect(document.activeElement).to.equal(get(minimum));
         expect(get(minimum).value).to.equal('');
         change(minimum, '17');
-        get('#aff-tab-defaults').click();
-        all('button').find(button => button.textContent === '+ Add group').click();
+        dom.selectTab('defaults');
+        dom.byText('button', '+ Add group').click();
         change('[aria-label="Group 1, condition 1"]', 'images');
-        get('#aff-tab-filters').click();
-        get('#aff-tab-transfer').click();
+        dom.selectTab('filters');
+        dom.selectTab('transfer');
         expect(get('.aff-compare')).to.be.null;
         expect(get('.aff-review').textContent).to.include('Incomplete').and.to.include('condition');
         get('.aff-fix-field').click();
         expect(get('#aff-tab-defaults').getAttribute('aria-selected')).to.equal('true');
         expect(document.activeElement).to.equal(get(second));
         change(second, 'unliked');
-        get('#aff-tab-transfer').click();
+        dom.selectTab('transfer');
         expect(get('.aff-compare').textContent).to.include('17').and.to.include('Images AND No likes');
         expect(get('.aff-fix-field')).to.be.null;
         expect(manager.values.size).to.equal(0);
@@ -262,10 +269,10 @@ describe('Setup, import review and recovery', () => {
         const { get, window, document } = dom;
 
         get('.aff-import').click();
-        await chooseFile(dom, exportPreferences(defaultSettings()), 'backup.json');
+        await chooseBackup(dom);
         expect(document.activeElement).to.equal(get('.aff-review h3'));
         get('#aff-tab-preferences').focus();
-        get('#aff-tab-preferences').click();
+        dom.selectTab('preferences');
 
         const keys = [
             ['ArrowRight', 'transfer'],
@@ -287,21 +294,13 @@ describe('Setup, import review and recovery', () => {
     it('commits only a verified import, retries a failed save and offers Undo on replacement', async () => {
         const initial = defaultSettings();
         const manager = createManager(initial);
-        const write = manager.api.setValue;
         const source = '// @version 1.8.5\n// private comment\nconst config = ' + JSON.stringify(settings({ remove: { uncommented: true } })) + ';';
-        let blocked = true;
 
-        manager.api.setValue = (key, value) => {
-            if (!blocked) {
-                write(key, value);
-            }
-        };
-
+        manager.faults.ignoreWrites = true;
         dom = createEditorDom({ manager, cards: activities.uncommented + activities.text });
         const { open, get, visibleCards, apply } = dom;
 
-        open();
-        get('#aff-tab-transfer').click();
+        open('transfer');
         await chooseFile(dom, source, 'filters.user.js');
         await apply();
         expect(get('footer .aff-error').textContent).to.include('verify');
@@ -309,7 +308,7 @@ describe('Setup, import review and recovery', () => {
         expect(visibleCards()).to.have.length(2);
         expect(get('.aff-undo')).to.be.null;
         expect(get('.aff-review').textContent).to.include('No comments');
-        blocked = false;
+        manager.faults.ignoreWrites = false;
         await apply();
         expect(visibleCards()).to.have.length(1);
         expect(JSON.stringify([...manager.values])).not.to.include('private comment');
@@ -320,6 +319,22 @@ describe('Setup, import review and recovery', () => {
         expect(get('.aff-banner')).to.be.null;
     });
 
+    it('retires the import Undo action when the app is disposed without Web Locks', async () => {
+        const initial = defaultSettings();
+        const imported = { ...initial, targetLoadCount: 6 };
+
+        dom = createEditorDom({ initial, after: '' });
+        dom.open('transfer');
+        await chooseBackup(dom, imported);
+        await dom.apply();
+        const undo = dom.get('.aff-undo');
+
+        dom.stop();
+        undo.click();
+        await dom.flush();
+        expect(dom.manager.storage.read().settings).to.deep.equal(imported);
+    });
+
     it('keeps import Undo available when another tab is saving', async () => {
         const initial = defaultSettings();
         const imported = { ...initial, targetLoadCount: 6 };
@@ -327,9 +342,8 @@ describe('Setup, import review and recovery', () => {
         dom = createEditorDom({ initial, after: '' });
         const { get, open, apply, manager, window, flush } = dom;
 
-        open();
-        get('#aff-tab-transfer').click();
-        await chooseFile(dom, exportPreferences(imported), 'backup.json');
+        open('transfer');
+        await chooseBackup(dom, imported);
         await apply();
         const before = new Map(manager.values);
 
@@ -353,9 +367,8 @@ describe('Setup, import review and recovery', () => {
         before.shared.keywords = [['   ']];
         manager.values.set('activityFeedFilter.settings', JSON.stringify(before));
         dom = createEditorDom({ manager, cards: activities.uncommented, after: '' });
-        dom.open();
-        dom.get('#aff-tab-transfer').click();
-        await chooseFile(dom, exportPreferences(defaultSettings()), 'backup.json');
+        dom.open('transfer');
+        await chooseBackup(dom);
         await dom.apply();
         expect(manager.storage.read().previous).to.deep.equal(before);
         expect(dom.get('.aff-undo')).to.be.null;
@@ -397,9 +410,8 @@ describe('Setup, import review and recovery', () => {
         const { open, get, apply, manager } = dom;
         const backup = { ...defaultSettings(), targetLoadCount: 6 };
 
-        open();
-        get('#aff-tab-transfer').click();
-        await chooseFile(dom, exportPreferences(backup), 'backup.json');
+        open('transfer');
+        await chooseBackup(dom, backup);
         manager.storage.save({ ...defaultSettings(), targetLoadCount: 7 });
         const before = new Map(manager.values);
 
@@ -426,13 +438,12 @@ describe('Setup, import review and recovery', () => {
         dom = createEditorDom({ initial, cards: activities.uncommented + activities.text });
         const { open, get, apply, manager, visibleCards } = dom;
 
-        open();
-        get('#aff-tab-transfer').click();
+        open('transfer');
         await chooseFile(dom, '{"schemaVersion":999}', 'future.json');
         await apply();
         expect(manager.storage.read().settings).to.deep.equal(initial);
         expect(get('.aff-body .aff-error').textContent).to.include('newer script').and.not.to.include('1.8');
-        await chooseFile(dom, exportPreferences(backup), 'backup.json');
+        await chooseBackup(dom, backup);
         expect(get('.aff-compare').textContent).to.include('Inactive custom rules').and.to.include('Only show matching');
         expect(visibleCards()).to.have.length(2);
         await apply();
@@ -445,7 +456,7 @@ describe('Setup, import review and recovery', () => {
         get('.aff-undo').click();
         expect(get('.aff-banner').textContent).to.include('changed since import');
         expect(manager.storage.read().settings).to.deep.equal(defaultSettings());
-        dom.all('.aff-banner button').find(button => button.textContent === 'Dismiss').click();
+        dom.byText('.aff-banner button', 'Dismiss').click();
         expect(dom.document.activeElement).to.equal(get('.aff-open'));
         expect(get('.aff-announcement').textContent).to.include('Import & export');
     });
@@ -459,11 +470,11 @@ describe('Setup, import review and recovery', () => {
         const { get, change, apply, manager } = dom;
 
         get('.aff-import').click();
-        await chooseFile(dom, exportPreferences(backup), 'backup.json');
+        await chooseBackup(dom, backup);
         const count = get('.aff-count').textContent;
 
         expect(count).to.include('1 of 2');
-        get('#aff-tab-defaults').click();
+        dom.selectTab('defaults');
 
         for (const [index, phrase] of ['Text\npost', 'Star\nmoon'].entries()) {
             const field = '[aria-label="Keyword ' + (index + 1) + ', term 1"]';
@@ -473,10 +484,10 @@ describe('Setup, import review and recovery', () => {
             change(field, phrase);
         }
 
-        get('#aff-tab-transfer').click();
+        dom.selectTab('transfer');
         expect(get('.aff-count').textContent).to.equal(count);
         expect(get('.aff-compare').textContent).to.include('"Text\\npost"').and.to.include('"Star\\r\\nmoon"');
-        get('#aff-tab-defaults').click();
+        dom.selectTab('defaults');
         change('[aria-label="Keyword 2, term 1"]', 'Star\nmoon!');
         await apply();
         backup.shared.keywords[1][0] = 'Star\r\nmoon!';
@@ -485,10 +496,10 @@ describe('Setup, import review and recovery', () => {
 
     it('flags a blank required term before saving or searching and preserves spaces in real phrases', async () => {
         dom = createEditorDom({ cards: activities.text });
-        const { openDefaults, get, check, change, apply, document, manager, clock, clicks } = dom;
+        const { open, get, check, change, apply, document, manager, clock, clicks } = dom;
         const second = '[aria-label="Keyword 1, term 2"]';
 
-        openDefaults();
+        open('defaults');
         check('Keywords');
         change('[aria-label="Keyword 1, term 1"]', ' Text ');
         get('[aria-label="Add required term to keyword 1"]').click();
@@ -513,9 +524,9 @@ describe('Setup, import review and recovery', () => {
         get('.aff-import').click();
         await chooseFile(dom, JSON.stringify(legacy));
         expect(get('.aff-review .aff-warning').textContent).to.include('blank');
-        get('#aff-tab-defaults').click();
+        dom.selectTab('defaults');
         expect(get('.aff-keyword').value).to.equal('  ');
-        get('#aff-tab-transfer').click();
+        dom.selectTab('transfer');
         get('.aff-remove-blank-keywords').click();
         expect(get('.aff-compare').textContent).to.include('" Star "');
         expect(manager.values.size).to.equal(0);
@@ -535,7 +546,7 @@ describe('Setup, import review and recovery', () => {
         const { get, document, change, apply, manager } = dom;
 
         get('.aff-import').click();
-        await chooseFile(dom, exportPreferences(backup), 'backup.json');
+        await chooseBackup(dom, backup);
         get('.aff-fix-field').click();
         expect(get('#aff-tab-defaults').getAttribute('aria-selected')).to.equal('true');
         expect(document.activeElement).to.equal(get('.aff-keyword'));
@@ -559,9 +570,9 @@ describe('Setup, import review and recovery', () => {
         const { get, manager, apply } = dom;
 
         get('.aff-import').click();
-        await chooseFile(dom, exportPreferences(backup), 'backup.json');
+        await chooseBackup(dom, backup);
         expect(get('.aff-review .aff-warning').textContent).to.include('blank');
-        get('#aff-tab-filters').click();
+        dom.selectTab('filters');
         expect(get('.aff-summary').textContent).to.include('User profiles');
         get('.aff-go-field').click();
         expect(get('.aff-title').textContent).to.include('User profiles');
@@ -569,7 +580,7 @@ describe('Setup, import review and recovery', () => {
         await apply();
         expect(manager.values.size).to.equal(0);
         expect(get('.aff-error').textContent).to.be.empty;
-        get('#aff-tab-transfer').click();
+        dom.selectTab('transfer');
         get('.aff-remove-blank-keywords').click();
         await apply();
         const { custom } = manager.storage.read().settings.feeds.profile;
@@ -586,8 +597,8 @@ describe('Setup, import review and recovery', () => {
         const { get, document, apply, manager } = dom;
 
         get('.aff-import').click();
-        await chooseFile(dom, exportPreferences(backup), 'backup.json');
-        get('#aff-tab-preferences').click();
+        await chooseBackup(dom, backup);
+        dom.selectTab('preferences');
         expect(get('.aff-summary').textContent).to.include('inactive');
         expect(get('[aria-label="Home"]').disabled).to.be.false;
         get('.aff-go-field').click();
