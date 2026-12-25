@@ -83,10 +83,9 @@ function reviewIssue({ ui, problem, focusProblem, clearBlankKeywords }, blankKey
 }
 
 export function showReview(options, saved) {
-    const { ui, container, review, problem, showPage, discardReview } = options;
+    const { ui, container, draft, review, problem, showPage, discardReview } = options;
     const { root, title, recoveryHelp, linked, details, defaults, preferences, discard } = ui.view('review');
     const { original, warnings, recovery } = review;
-    const draft = options.getDraft();
     const blankKeywords = hasBlankKeywords(draft);
 
     title.textContent = 'Review ' + review.label;

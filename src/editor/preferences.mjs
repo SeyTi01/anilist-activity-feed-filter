@@ -9,8 +9,10 @@ export const feedLabels = {
     guestHome: 'Signed-out home',
 };
 
+const feedList = new Intl.ListFormat('en');
+
 function listFeeds(names) {
-    return new Intl.ListFormat('en').format(names.map(key => feedLabels[key]));
+    return feedList.format(names.map(key => feedLabels[key]));
 }
 
 export function defaultsScope(settings) {

@@ -104,7 +104,7 @@ function update() {
 }
 
 function sampleTransfer(options) {
-    const { container, getDraft, beginReview, review } = options;
+    const { container, draft, beginReview, review } = options;
     const { root, show, output } = ui.view('sample-export');
 
     if (review) {
@@ -127,7 +127,7 @@ function sampleTransfer(options) {
     }
 
     show.onclick = () => {
-        output.value = JSON.stringify(getDraft(), null, 2);
+        output.value = JSON.stringify(draft, null, 2);
         output.hidden = false;
         output.focus();
     };

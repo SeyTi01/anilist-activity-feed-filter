@@ -1,4 +1,4 @@
-import { showText } from '../dom.mjs';
+import { releaseButtons, showText } from '../dom.mjs';
 import { feedLabels } from './preferences.mjs';
 
 export function createTabs({ tabs, body, subtitle }, showPage) {
@@ -44,7 +44,7 @@ export function createTabs({ tabs, body, subtitle }, showPage) {
     return { select, focus: () => selected.focus(), has: name => items.some(tab => tab.dataset.page === name) };
 }
 
-export function watchLayout(dialog, workspace, results) {
+function watchLayout(dialog, workspace, results) {
     const { defaultView: window } = dialog.ownerDocument;
 
     if (!window.ResizeObserver) {
@@ -100,5 +100,72 @@ export function watchLayout(dialog, workspace, results) {
     return () => {
         observer.disconnect();
         cancelLayout();
+    };
+}
+
+export function setupNotice(editor, text, { restore, removeBlanks, dismiss }) {
+    if (!text) {
+        editor.banner.remove();
+
+        return;
+    }
+
+    editor.noticeText.textContent = text;
+
+    for (const [name, action] of Object.entries({ restore, removeBlanks, dismiss })) {
+        if (action) {
+            editor[name].onclick = action;
+        } else {
+            editor[name].remove();
+        }
+    }
+}
+
+export function mountDialog(editor, results, close, focusControls) {
+    const { root: dialog, workspace } = editor;
+    const document = dialog.ownerDocument;
+    const previousFocus = document.activeElement;
+
+    function cancel(event) {
+        event.preventDefault();
+
+        if (!dialog.inert) {
+            close();
+        }
+    }
+
+    editor.close.onclick = close;
+    editor.cancel.onclick = close;
+    dialog.oncancel = cancel;
+
+    dialog.onkeydown = (event) => {
+        if (event.key === 'Escape') {
+            cancel(event);
+        }
+    };
+
+    document.body.append(dialog);
+
+    if (dialog.showModal) {
+        dialog.showModal();
+    } else {
+        dialog.open = true;
+    }
+
+    const stopLayout = watchLayout(dialog, workspace, results);
+
+    return () => {
+        stopLayout?.();
+        releaseButtons(dialog);
+        dialog.oncancel = null;
+        dialog.onkeydown = null;
+        dialog.close?.();
+        dialog.remove();
+
+        if (previousFocus?.isConnected && previousFocus !== document.body) {
+            previousFocus.focus();
+        } else {
+            focusControls();
+        }
     };
 }

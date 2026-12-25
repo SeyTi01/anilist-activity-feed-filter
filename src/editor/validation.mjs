@@ -43,8 +43,8 @@ export function problemField(body, issue) {
     return fields.find(input => !input.value.trim()) ?? fields[0];
 }
 
-export function showProblem({ body, summary, fix }, problem, draft, currentPage, editing, review) {
-    const here = problem && currentPage === problem.page && (!problem.feed || problem.feed === editing);
+export function showProblem({ body, summary, fix }, problem, { settings, page, editing, review }) {
+    const here = problem && page === problem.page && (!problem.feed || problem.feed === editing);
     const field = here ? problemField(body, problem) : null;
 
     for (const control of body.querySelectorAll('[aria-invalid]')) {
@@ -59,14 +59,14 @@ export function showProblem({ body, summary, fix }, problem, draft, currentPage,
         field.setAttribute('aria-describedby', summary.id);
     }
 
-    fix.hidden = !problem || here || (currentPage === 'transfer' && !!review);
+    fix.hidden = !problem || here || (page === 'transfer' && !!review);
     showText(fix, problem?.page === 'repair' ? 'Review blank keywords' : 'Go to field');
 
     // A feed must stay in Custom until its unfinished fields can be saved.
     const unfinishedDefaults = problem?.page === 'defaults';
 
     for (const control of body.querySelectorAll('.aff-feed-mode')) {
-        const feed = draft.feeds[control.dataset.feed];
+        const feed = settings.feeds[control.dataset.feed];
 
         control.disabled = feed.mode === 'custom' && !!ruleProblem(feed.custom);
         control.querySelector('[value="custom"]').disabled = unfinishedDefaults && !feed.custom;

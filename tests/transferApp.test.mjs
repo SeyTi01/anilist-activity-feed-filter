@@ -129,6 +129,31 @@ describe('Setup, import review and recovery', () => {
         expect(manager.values.size).to.equal(0);
     });
 
+    it('restores the original Undo action when an edited import is discarded', async () => {
+        dom = createEditorDom();
+        const { get, open, selectTab, check, manager } = dom;
+
+        open('defaults');
+        check('Images');
+        get('.aff-reset').click();
+        selectTab('transfer');
+        await chooseBackup(dom);
+        expect(get('.aff-undo-bar').hidden).to.be.true;
+        selectTab('preferences');
+        get('.aff-reset').click();
+        expect(get('.aff-undo-bar').textContent).to.include('Reset all preferences');
+        selectTab('transfer');
+        get('.aff-discard').click();
+        expect(get('.aff-undo-bar').textContent).to.include('Reset filters');
+        get('.aff-undo-draft').click();
+        expect(get('#aff-tab-defaults').getAttribute('aria-selected')).to.equal('true');
+        expect(get('.aff-summary').textContent).to.include('Images');
+        get('.aff-reset').click();
+        check('No likes');
+        expect(get('.aff-undo-bar').hidden).to.be.true;
+        expect(manager.values.size).to.equal(0);
+    });
+
     it('blocks invalid imports and lets the user correct a draft and cancel without changing the feed', async () => {
         const input = settings({
             remove: { images: true, containsStrings: [['猫', 'abc'], 'other'] },

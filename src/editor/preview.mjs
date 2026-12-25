@@ -1,5 +1,8 @@
 import { activityKey } from '../activities.mjs';
+import { showText } from '../dom.mjs';
 import { activityExcerpt, createRuleMatcher } from '../filter.mjs';
+import { effectiveRules, shouldRestartFeed } from '../settings.mjs';
+import { feedLabels } from './preferences.mjs';
 import { describe, ruleSummary } from './ruleDescriptions.mjs';
 
 const PAGE_SIZE = 3;
@@ -50,7 +53,7 @@ function evaluate(cards, rules, detailed) {
     return { loaded: positions.size, visible: shown.size, hasMatches, counts, hits: [...hits.values()] };
 }
 
-export function createPreview({ document, view }, getCards) {
+function createBreakdown({ document, view }, getCards) {
     const { root: panel, heading, results, counts, total, reasons, why, list, controls, previous, range, next } = view('breakdown');
     let rules;
     let hits = [];
@@ -171,4 +174,66 @@ export function createPreview({ document, view }, getCards) {
     };
 
     return { element: panel, results, update, clear };
+}
+
+export function createPreview(ui, editor, { feed, feedName, appliedSettings, saveUnavailable, focusTab }) {
+    const { stop, apply } = editor;
+    const breakdown = createBreakdown(ui, feed.cards);
+
+    editor.preview.append(breakdown.element);
+    stop.onclick = feed.stopSearch;
+
+    function applyText(review, search, resume) {
+        if (saveUnavailable) {
+            return 'Saving unavailable';
+        }
+
+        const action = review ? 'Apply to all feeds' : 'Apply';
+
+        if (resume) {
+            return action + ' & resume';
+        }
+
+        return search ? action + ' & search' : action;
+    }
+
+    function update({ settings, page, editing, review }, problem) {
+        const wasFocused = ui.document.activeElement === stop;
+        const searching = feed.isSearching();
+
+        stop.hidden = !searching;
+
+        if (wasFocused && stop.hidden) {
+            focusTab();
+        }
+
+        if (problem) {
+            breakdown.clear();
+            showText(editor.count, problem.page === 'preferences' ? 'Check the minimum to preview' : 'Finish the rule to preview');
+            showText(editor.summary, problem.message);
+            showText(apply, applyText(review, false, false));
+
+            return;
+        }
+
+        // Even while editing another feed, only this page has cards to preview.
+        const previewFeed = feedName ?? (page === 'filters' ? editing : null);
+        const rules = previewFeed ? effectiveRules(settings, previewFeed) : settings.shared;
+        const { loaded, visible, hasMatches, summary: description } = breakdown.update(rules);
+        const paused = feed.isPaused() && !!rules;
+        const restart = shouldRestartFeed(appliedSettings, settings, feedName, { paused, searching });
+        const resume = paused && restart;
+        const search = rules && restart && visible < settings.targetLoadCount && feed.canLoadMore(loaded > 0);
+        const noMatches = rules?.groups.length && !hasMatches;
+        const result = search ? ' so far' : noMatches ? ' · No matches' : !visible ? ' · None visible' : '';
+        const here = feedLabels[feedName];
+        const elsewhere = page === 'defaults' ? rules !== settings.shared : feedName !== editing;
+        const prefix = paused ? `${here} after resuming · ` : here && elsewhere ? `${here} preview · ` : '';
+
+        showText(apply, applyText(review, search, resume));
+        showText(editor.count, prefix + (loaded ? `${visible} of ${loaded} visible${result}` : 'No activities loaded'));
+        showText(editor.summary, description);
+    }
+
+    return { update, results: breakdown.results, clear: breakdown.clear };
 }

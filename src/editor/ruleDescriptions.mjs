@@ -10,6 +10,8 @@ export const conditionLabels = {
 
 export const importedLabels = { always: 'All activities', never: 'No activities' };
 
+const disjunction = new Intl.ListFormat('en', { type: 'disjunction' });
+
 export function describe(group) {
     return group.map(name => conditionLabels[name] ?? importedLabels[name]).join(' AND ');
 }
@@ -30,7 +32,7 @@ export function ruleSummary(rules) {
         alternatives.push(`${rules.groups.length - 3} more`);
     }
 
-    return `${mode} activities matching ${new Intl.ListFormat('en', { type: 'disjunction' }).format(alternatives)}.`;
+    return `${mode} activities matching ${disjunction.format(alternatives)}.`;
 }
 
 export function ruleWarnings(groups) {
