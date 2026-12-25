@@ -22,6 +22,17 @@ describe('Bundled userscript', () => {
         return dom;
     }
 
+    function pasteAndReadSubject(dom, text) {
+        dom.get('.aff-import').click();
+        pasteBackup(dom, text);
+
+        // Capture the subject as review or error receives focus. A later feed
+        // observer matches the route and would mask a retained paste.
+        return new Promise((resolve) => {
+            dom.document.addEventListener('focusin', () => resolve(dom.window.RegExp.input), { once: true });
+        });
+    }
+
     afterEach(() => {
         dom?.dispose();
         dom = null;
@@ -59,13 +70,22 @@ describe('Bundled userscript', () => {
         const keyword = '<em>word</em> & `phrase`';
 
         backup.shared.keywords = [[keyword]];
-        dom.get('.aff-import').click();
-        pasteBackup(dom, JSON.stringify(backup));
-        await dom.flush();
+        const subject = await pasteAndReadSubject(dom, JSON.stringify(backup));
+
+        expect(subject).not.to.include(keyword);
         expect(dom.get('.aff-paste-host')).to.be.null;
         expect(dom.get('.aff-review em')).to.be.null;
         expect(dom.get('.aff-review').textContent).to.include(keyword);
         expect(values.size).to.equal(0);
+    });
+
+    it('clears rejected 1.x source from RegExp.input before showing the error', async () => {
+        const { api } = createManager();
+        const dom = runBundle({ api });
+        const subject = await pasteAndReadSubject(dom, 'const config = { remove: privateExample() };');
+
+        expect(dom.get('.aff-body .aff-error').textContent).to.include('literal values');
+        expect(subject).not.to.include('privateExample');
     });
 
     it('does not register competing observers if two managers run the same bundle', async () => {

@@ -25,8 +25,9 @@ function parseSource(source, backup) {
 
         return readConfig(source, backup);
     } finally {
-        // RegExp.input can expose the last matched subject even after a parse error.
-        /^$/.test('');
+        // Clear RegExp.input even after a parse error. Rollup drops an unused
+        // test on a regex literal unless we call it explicitly.
+        RegExp.prototype.test.call(/^$/, '');
     }
 }
 
