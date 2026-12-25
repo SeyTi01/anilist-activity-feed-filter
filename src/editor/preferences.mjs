@@ -63,6 +63,7 @@ export function feedScope(document, draft, key, actions) {
         const custom = feed.custom ? 'Choose Custom to use your previous rules for this feed.' : 'Choose Custom for your own copy of the defaults.';
 
         if (feed.mode === 'disabled') {
+            scope.classList.add('aff-disabled');
             scope.append(element('span', '', 'Filtering and automatic loading are off. ' + custom));
         } else {
             const title = element('h3', '', 'Shared defaults');
