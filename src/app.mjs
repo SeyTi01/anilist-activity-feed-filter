@@ -99,7 +99,7 @@ export function initializeApp(window, manager = {}) {
 
         const owner = editor;
 
-        return locks.request(SETTINGS_KEY, { ifAvailable: true }, (lock) => {
+        function commit(lock) {
             if (disposed || owner !== editor) {
                 return;
             }
@@ -109,6 +109,19 @@ export function initializeApp(window, manager = {}) {
             }
 
             write();
+        }
+
+        // Firefox can reject the request after a userscript callback has run.
+        // Settle from the synchronous save first, preserving its original error.
+        return new Promise((resolve, reject) => {
+            locks.request(SETTINGS_KEY, { ifAvailable: true }, (lock) => {
+                try {
+                    commit(lock);
+                    resolve();
+                } catch (problem) {
+                    reject(problem);
+                }
+            }).catch(reject);
         });
     }
 
