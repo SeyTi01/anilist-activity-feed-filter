@@ -1,9 +1,11 @@
-import { ACTIVITY, FILTERED, LOAD_MORE } from './selectors.mjs';
+import { ActivityBatches } from './activities.mjs';
+import { LOAD_MORE } from './selectors.mjs';
+
+export { activityKey } from './activities.mjs';
 
 const MAX_AUTO_PAGES = 10;
 const PAGE_TIMEOUT_MS = 15000;
 const BATCH_DELAY_MS = 150;
-const activityIds = new WeakMap();
 
 export function findLoadTrigger(feed) {
     const adjacent = feed.nextElementSibling;
@@ -13,37 +15,6 @@ export function findLoadTrigger(feed) {
     const button = scroller?.querySelector(LOAD_MORE) || feed.querySelector(':scope > .load-more');
 
     return button || scroller;
-}
-
-function activityId(entry) {
-    const id = entry.dataset.activityId || /^activity-(\d+)$/.exec(entry.id)?.[1];
-
-    if (id && /^\d+$/.test(id)) {
-        return id;
-    }
-
-    for (const link of entry.querySelectorAll('a[href*="/activity/"]')) {
-        if (link.closest('.markdown, .reply-wrap') || link.closest(ACTIVITY) !== entry || link.origin !== entry.ownerDocument.location.origin) {
-            continue;
-        }
-
-        const match = /^\/activity\/(\d+)\/?$/.exec(link.pathname);
-
-        if (match) {
-            return match[1];
-        }
-    }
-}
-
-export function activityKey(entry) {
-    const id = activityId(entry);
-
-    // AniList moves the permalink out of the card while its dropdown is open.
-    if (id) {
-        activityIds.set(entry, id);
-    }
-
-    return id ?? activityIds.get(entry) ?? entry;
 }
 
 export class FeedLoader {
@@ -61,16 +32,12 @@ export class FeedLoader {
         this.stop();
         this.previousTrigger = this.trigger?.isConnected ? this.trigger : null;
         this.trigger = undefined;
-        this.previousView = this.cards;
-        this.entries = new Set();
-        this.cards = new WeakMap();
-        this.firstBatch = new Map();
-        this.batch = 0;
+        this.activities = new ActivityBatches(this.activities);
         this.startBatch();
     }
 
     startBatch() {
-        this.batch++;
+        this.activities.startBatch();
         this.remainingPages = MAX_AUTO_PAGES;
         this.state = 'ready';
     }
@@ -83,38 +50,13 @@ export class FeedLoader {
         }
 
         this.startBatch();
-        this.waitForPage();
-    }
-
-    recordCard(entry) {
-        // AniList switches the active tab before clearing the previous page.
-        const stale = this.previousView?.get(entry);
-        const key = activityKey(entry);
-
-        if (stale && (stale.key === key || stale.key === entry)) {
-            return false;
-        }
-
-        const previous = this.cards.get(entry);
-        const fresh = !previous || (previous.key !== entry && previous.key !== key);
-        const known = this.firstBatch.get(key);
-        const batch = known ?? (fresh ? this.batch : previous.batch);
-
-        if (key !== entry) {
-            this.firstBatch.set(key, batch);
-        }
-
-        this.cards.set(entry, { key, batch });
-        this.previousView?.delete(entry);
-        this.entries.add(entry);
-
-        return fresh && known === undefined;
+        this.waitForPage(button);
     }
 
     recordEntries(entries, removed, checkPagination) {
         const trigger = checkPagination || this.trigger === undefined ? findLoadTrigger(this.feed) : this.trigger;
-        let changed = removed || this.trigger !== trigger;
-        let arrived = false;
+        const paginationChanged = trigger !== this.trigger;
+        const { changed, arrived } = this.activities.update(this.feed, entries, removed);
 
         this.trigger = trigger;
 
@@ -122,24 +64,7 @@ export class FeedLoader {
             this.previousTrigger = null;
         }
 
-        if (removed) {
-            for (const entry of this.entries) {
-                if (!this.feed.contains(entry)) {
-                    entry.removeAttribute(FILTERED);
-                    this.entries.delete(entry);
-                }
-            }
-        }
-
-        for (const entry of entries) {
-            changed = true;
-
-            if (this.recordCard(entry)) {
-                arrived = true;
-            }
-        }
-
-        if (this.state === 'stopped' || !changed) {
+        if (this.state === 'stopped' || (!changed && !paginationChanged)) {
             return;
         }
 
@@ -165,7 +90,7 @@ export class FeedLoader {
             return;
         }
 
-        if (!this.entries.size && !this.canStartEmpty()) {
+        if (!this.viewReady()) {
             return this.showResult();
         }
 
@@ -173,24 +98,27 @@ export class FeedLoader {
         if (arrived || !this.timer) {
             this.state = 'ready';
             this.ui.offerScroll(null);
-            this.window.clearTimeout(this.timer);
-            this.timer = this.window.setTimeout(() => this.continueLoading(), BATCH_DELAY_MS);
+            this.schedule(BATCH_DELAY_MS, () => this.continueLoading());
         }
     }
 
-    canStartEmpty() {
+    viewReady() {
         // A scroller can linger on an empty view, as can the previous view's button.
-        return this.trigger !== this.previousTrigger && this.trigger?.matches(LOAD_MORE);
+        return this.activities.hasCards || (this.trigger !== this.previousTrigger && this.trigger?.matches(LOAD_MORE));
     }
 
-    waitForPage(counts = this.counts()) {
+    schedule(delay, action) {
+        this.window.clearTimeout(this.timer);
+        this.timer = this.window.setTimeout(action, delay);
+    }
+
+    waitForPage(trigger, counts = this.counts()) {
         this.state = 'waiting';
         this.lateArrival = false;
-        this.trigger = findLoadTrigger(this.feed);
+        this.trigger = trigger;
         this.ui.show(counts);
         this.updateScroll();
-        this.window.clearTimeout(this.timer);
-        this.timer = this.window.setTimeout(() => this.stop('timeout'), PAGE_TIMEOUT_MS);
+        this.schedule(PAGE_TIMEOUT_MS, () => this.stop('timeout'));
     }
 
     updateScroll() {
@@ -210,42 +138,28 @@ export class FeedLoader {
     }
 
     counts() {
-        const loaded = new Set();
-        const visible = new Set();
-        let allHidden = !!this.entries.size;
-
-        for (const entry of this.entries) {
-            const { key, batch } = this.cards.get(entry);
-
-            loaded.add(key);
-
-            if (!entry.hasAttribute(FILTERED)) {
-                allHidden = false;
-
-                if (batch === this.batch) {
-                    visible.add(key);
-                }
-            }
-        }
-
-        return { total: loaded.size, visible: visible.size, allHidden, target: this.targetLoadCount, newOnly: this.batch > 1 };
+        return this.activities.counts(this.targetLoadCount);
     }
 
     showResult(counts = this.counts()) {
         const ended = !this.trigger;
         const timedOut = this.state === 'timeout' && !(this.lateArrival && ended);
-        const canRetry = this.trigger && (this.entries.size || this.canStartEmpty());
-
-        const retry = () => {
-            this.state = 'ready';
-            this.continueLoading();
-        };
+        const canRetry = timedOut && this.trigger && this.viewReady();
 
         this.ui.showResult(this.feed, counts, {
             timedOut,
             ended,
-            retry: timedOut && canRetry ? retry : null,
+            retry: canRetry ? () => this.resume() : null,
         });
+    }
+
+    resume() {
+        if (this.state === 'limit') {
+            this.remainingPages = MAX_AUTO_PAGES;
+        }
+
+        this.state = 'ready';
+        this.continueLoading();
     }
 
     continueLoading() {
@@ -260,23 +174,19 @@ export class FeedLoader {
 
         this.trigger = trigger;
 
-        if ((!this.entries.size && !this.canStartEmpty()) || counts.visible >= counts.target || !trigger) {
+        if (!trigger || !this.viewReady() || counts.visible >= counts.target) {
             return this.showResult(counts);
         }
 
         if (!this.remainingPages) {
             this.state = 'limit';
-            this.ui.show(counts, () => {
-                this.state = 'ready';
-                this.remainingPages = MAX_AUTO_PAGES;
-                this.continueLoading();
-            });
+            this.ui.show(counts, () => this.resume());
 
             return;
         }
 
         this.remainingPages--;
-        this.waitForPage(counts);
+        this.waitForPage(trigger, counts);
 
         if (!trigger.matches(LOAD_MORE)) {
             // Between Load More buttons AniList waits for a scroll event.
