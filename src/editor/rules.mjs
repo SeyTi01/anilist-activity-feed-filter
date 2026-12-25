@@ -23,7 +23,7 @@ export function ruleSummary(rules) {
     }
 
     if (!rules.groups.length) {
-        return 'No rules selected. Both modes show all activities.';
+        return 'No rules selected. All activities stay visible.';
     }
 
     const mode = rules.mode === 'only' ? 'Only show' : 'Hide';

@@ -7,6 +7,47 @@ describe('In-feed filter editor', () => {
 
     afterEach(() => dom.dispose());
 
+    it('returns to the unfinished group in Defaults or the custom feed without confusing identical fields', async () => {
+        const initial = defaultSettings();
+
+        initial.shared.groups = [['text', 'unliked']];
+        dom = createEditorDom({ initial, after: '' });
+        const { open, get, change, apply, manager, document } = dom;
+        const first = '[aria-label="Group 1, condition 1"]';
+        const second = '[aria-label="Group 1, condition 2"]';
+
+        open();
+        change('.aff-feed-mode', 'custom');
+        change(first, 'images');
+        get('#aff-tab-defaults').click();
+        change(second, '');
+        get('#aff-tab-filters').click();
+        expect(get(first).value).to.equal('images');
+        expect(get(second).value).to.equal('unliked');
+        expect(get('[aria-invalid]')).to.be.null;
+        expect(get('.aff-go-field').hidden).to.be.false;
+        get('.aff-go-field').click();
+        expect(get('#aff-tab-defaults').getAttribute('aria-selected')).to.equal('true');
+        expect(document.activeElement).to.equal(get(second));
+        change(second, 'uncommented');
+        get('#aff-tab-filters').click();
+        change(first, '');
+        get('#aff-tab-defaults').click();
+        expect(get(first).value).to.equal('text');
+        expect(get(second).value).to.equal('uncommented');
+        expect(get('[aria-invalid]')).to.be.null;
+        await apply();
+        expect(get('#aff-tab-filters').getAttribute('aria-selected')).to.equal('true');
+        expect(document.activeElement).to.equal(get(first));
+        expect(manager.storage.read().settings).to.deep.equal(initial);
+        change(first, 'gifs');
+        await apply();
+        const { settings } = manager.storage.read();
+
+        expect(settings.shared.groups).to.deep.equal([['text', 'uncommented']]);
+        expect(settings.feeds.home.custom.groups).to.deep.equal([['gifs', 'unliked']]);
+    });
+
     it('describes and undoes both reset scopes without changing the saved copy or losing prior edits', async () => {
         const initial = defaultSettings();
 
@@ -14,9 +55,9 @@ describe('In-feed filter editor', () => {
         initial.shared.groups = [['containsStrings']];
         initial.shared.keywords = [['Sky']];
         dom = createEditorDom({ initial, cards: activities.text, after: '' });
-        const { open, get, check, change, apply, manager } = dom;
+        const { openDefaults, get, check, change, apply, manager } = dom;
 
-        open();
+        openDefaults();
         check('Images');
         expect(get('#aff-reset-scope').textContent).to.include('shared defaults');
         get('.aff-reset').click();
@@ -43,9 +84,9 @@ describe('In-feed filter editor', () => {
 
     it('keeps stopping the search separate from discarding an open draft and restores focus', async () => {
         dom = createEditorDom({ initial: defaultSettings(), cards: activities.text });
-        const { get, open, check, manager, document, clock, feed, flush, clicks } = dom;
+        const { get, openDefaults, check, manager, document, clock, feed, flush, clicks } = dom;
 
-        open();
+        openDefaults();
         expect(get('.aff-stop-search').hidden).to.be.true;
         clock.tick(200);
         expect(get('.aff-stop-search').hidden).to.be.false;
@@ -53,13 +94,13 @@ describe('In-feed filter editor', () => {
         expect(get('.aff-cancel').textContent).to.equal('Discard changes');
         get('.aff-cancel').click();
         expect(get('.aff-loading')).to.exist;
-        open();
+        openDefaults();
         check('Keywords');
         get('.aff-stop-search').focus();
         get('.aff-stop-search').click();
         expect(get('.aff-loading')).to.be.null;
         expect(get('.aff-stop-search').hidden).to.be.true;
-        expect(document.activeElement).to.equal(get('#aff-tab-filters'));
+        expect(document.activeElement).to.equal(get('#aff-tab-defaults'));
         expect(get('.aff-keyword')).to.exist;
         feed.insertAdjacentHTML('beforeend', activities.images);
         await flush();
@@ -74,7 +115,7 @@ describe('In-feed filter editor', () => {
         initial.shared.groups = [['images'], ['containsStrings']];
         initial.shared.keywords = [['spoiler']];
         dom = createEditorDom({ initial, cards: textActivity('Opening', { likes: 0 }) });
-        const { get, open, check, flush, apply, visibleCards } = dom;
+        const { get, open, openDefaults, check, flush, apply, visibleCards } = dom;
 
         get('.reply-wrap').innerHTML = '<div class="reply">' + image + 'spoiler<div class="action likes"><span class="count">2</span></div></div>';
         await flush();
@@ -82,7 +123,7 @@ describe('In-feed filter editor', () => {
         expect(get('.aff-count').textContent).to.include('1 of 1');
         await apply();
         expect(visibleCards()).to.have.length(1);
-        open();
+        openDefaults();
         check('No likes');
         expect(get('.aff-count').textContent).to.include('0 of 1');
         check('No likes');
@@ -112,10 +153,10 @@ describe('In-feed filter editor', () => {
 
         initial.shared.groups = [['images']];
         dom = createEditorDom({ initial, cards: activities.images + activities.uncommented + activities.text });
-        const { get, feed, open, check, manager, flush, visibleCards, clock, clicks } = dom;
+        const { get, feed, openDefaults, check, manager, flush, visibleCards, clock, clicks } = dom;
         const before = new Map(manager.values);
 
-        open();
+        openDefaults();
         expect(get('.aff-count').textContent).to.include('2 of 3');
         check('Images');
         expect(get('.aff-count').textContent).to.include('3 of 3');
@@ -140,9 +181,9 @@ describe('In-feed filter editor', () => {
 
     it('shows distinct empty, no-match and no-rule states and discards Reset and Escape', async () => {
         dom = createEditorDom({ after: '' });
-        const { open, get, check, feed, flush, window, document, manager } = dom;
+        const { openDefaults, get, check, feed, flush, window, document, manager } = dom;
 
-        open();
+        openDefaults();
         expect(get('.aff-count').textContent).to.include('No activities loaded');
         check('Only show matching');
         feed.insertAdjacentHTML('beforeend', activities.text);
@@ -163,10 +204,10 @@ describe('In-feed filter editor', () => {
 
     it('offers to search only when Apply can load more and the draft is below its minimum', async () => {
         dom = createEditorDom();
-        const { open, get, check, change, feed, flush, clock, clicks, apply, manager } = dom;
+        const { openDefaults, get, check, change, feed, flush, clock, clicks, apply, manager } = dom;
         const action = () => get('.aff-actions .aff-primary').textContent;
 
-        open();
+        openDefaults();
         check('Only show matching');
         check('Images');
         expect(action()).to.equal('Apply & search');
@@ -227,9 +268,9 @@ describe('In-feed filter editor', () => {
 
     it('edits independent standalone choices and AND groups with OR alternatives', async () => {
         dom = createEditorDom({ cards: activities.images + activities.imagesUnliked + activities.videosUncommented });
-        const { open, get, all, check, change, apply, manager } = dom;
+        const { openDefaults, get, all, check, change, apply, manager } = dom;
 
-        open();
+        openDefaults();
         const add = () => all('button').find(button => button.textContent === '+ Add group').click();
 
         add();
@@ -256,7 +297,7 @@ describe('In-feed filter editor', () => {
         await apply();
         expect(dom.visibleCards()).to.have.length(1);
         expect(manager.storage.read().settings.shared.groups).to.deep.equal([['images', 'unliked'], ['videos', 'uncommented']]);
-        open();
+        openDefaults();
         get('[aria-label="Remove group 1"]').click();
         expect(get('.aff-or')).to.be.null;
         change('[aria-label="Group 1, condition 1"]', 'text');
@@ -266,10 +307,10 @@ describe('In-feed filter editor', () => {
 
     it('closes unused keyword fields without losing phrases or letting empty fields block Apply', async () => {
         dom = createEditorDom({ cards: activities.text });
-        const { open, get, check, change, apply, manager } = dom;
+        const { openDefaults, get, check, change, apply, manager } = dom;
         const field = '[aria-label="Keyword 1, term 1"]';
 
-        open();
+        openDefaults();
         check('Keywords');
         expect(get('.aff-error').textContent).to.be.empty;
         check('Keywords');
@@ -287,7 +328,7 @@ describe('In-feed filter editor', () => {
 
         expect(shared.groups).to.be.empty;
         expect(shared.keywords).to.deep.equal([['Text']]);
-        open();
+        openDefaults();
         expect(get(field)).to.be.null;
         check('Keywords');
         expect(get(field).value).to.equal('Text');
@@ -302,11 +343,11 @@ describe('In-feed filter editor', () => {
         initial.shared.groups = [['containsStrings'], ['text', 'containsStrings']];
         initial.shared.keywords = [['Text']];
         dom = createEditorDom({ initial, cards: activities.text });
-        const { open, get, check, change } = dom;
+        const { openDefaults, get, check, change } = dom;
         const field = '[aria-label="Keyword 1, term 1"]';
         const condition = '[aria-label="Group 1, condition 2"]';
 
-        open();
+        openDefaults();
         check('Keywords');
         expect(get(field).value).to.equal('Text');
         expect(get('.aff-count').textContent).to.include('0 of 1 visible so far');
@@ -324,14 +365,15 @@ describe('In-feed filter editor', () => {
         initial.shared.groups = [['text', 'containsStrings']];
         initial.shared.keywords = [['Text']];
         dom = createEditorDom({ initial });
-        const { open, get, all, change, apply, manager, document } = dom;
+        const { openDefaults, get, all, change, apply, manager, document } = dom;
         const field = '[aria-label="Keyword 1, term 1"]';
 
-        open();
+        openDefaults();
         get('[aria-label="Remove keyword 1"]').click();
         expect(get('.aff-error').textContent).to.be.empty;
         get('#aff-tab-preferences').click();
         await apply();
+        expect(get('#aff-tab-defaults').getAttribute('aria-selected')).to.equal('true');
         expect(document.activeElement).to.equal(get(field));
         expect(all('.aff-keyword')).to.have.length(1);
         change(field, 'New phrase');
@@ -341,9 +383,9 @@ describe('In-feed filter editor', () => {
 
     it('edits phrases, case, required terms and alternatives without interpreting punctuation', async () => {
         dom = createEditorDom({ cards: textActivity('Hello, world! 日') + textActivity('Hello, world!') + textActivity('αβ') });
-        const { open, get, all, check, change, apply, manager } = dom;
+        const { openDefaults, get, all, check, change, apply, manager } = dom;
 
-        open();
+        openDefaults();
         check('Keywords');
         expect(get('.aff-summary').textContent).to.include('keyword');
         get('#aff-tab-preferences').click();
@@ -369,7 +411,7 @@ describe('In-feed filter editor', () => {
         expect(get('.aff-count').textContent).to.include('1 of 3');
         await apply();
         expect(manager.storage.read().settings.shared.keywords).to.deep.equal([['Hello, world!', '日'], ['αβ']]);
-        open();
+        openDefaults();
         get('[aria-label="Remove keyword 2"]').click();
         expect(get('.aff-or')).to.be.null;
         get('[aria-label="Remove term 2 in keyword 1"]').click();
@@ -383,7 +425,7 @@ describe('In-feed filter editor', () => {
 
         initial.shared.groups = [['uncommented']];
         dom = createEditorDom({ initial, cards: activities.uncommented });
-        const { get, all, open, check, apply, manager, visibleCards, clock, feed, flush } = dom;
+        const { get, all, openDefaults, check, apply, manager, visibleCards, clock, feed, flush } = dom;
         const before = new Map(manager.values);
 
         clock.tick(200);
@@ -403,7 +445,7 @@ describe('In-feed filter editor', () => {
         expect(manager.values).to.deep.equal(before);
 
         for (let attempt = 0; attempt < 3; attempt++) {
-            open();
+            openDefaults();
             manager.open();
             expect(all('dialog')).to.have.length(1);
             check('No comments');
@@ -423,14 +465,14 @@ describe('In-feed filter editor', () => {
         const header = '<h2 class="section-header">Recent Activity<span class="feed-select">All</span></h2>';
 
         dom = createEditorDom({ initial: defaultSettings(), cards: header + activities.uncommented });
-        const { window, document, feed, get, all, open, check, flush, clock, manager } = dom;
+        const { window, document, feed, get, all, open, openDefaults, check, flush, clock, manager } = dom;
         const stale = get('.aff-open');
 
         get('h2').outerHTML = header;
         await flush();
         expect(get('h2 .aff-open')).to.equal(stale);
         expect(get('.feed-select').textContent).to.equal('All');
-        open();
+        openDefaults();
         check('No comments');
         const dialog = get('dialog');
         const replacement = feed.cloneNode(true);
@@ -450,7 +492,7 @@ describe('In-feed filter editor', () => {
         expect(document.activeElement).to.equal(get('.aff-open'));
         stale.click();
         expect(get('dialog')).to.be.null;
-        open();
+        openDefaults();
         check('No comments');
         window.history.pushState({}, '', '/user/example/');
         document.body.append('navigation');
@@ -467,6 +509,8 @@ describe('In-feed filter editor', () => {
         expect(get('.aff-controls, dialog')).to.be.null;
         manager.open();
         expect(get('dialog')).to.exist;
+        expect(get('#aff-tab-defaults').getAttribute('aria-selected')).to.equal('true');
+        expect(get('.aff-rules')).to.exist;
         dom.stop();
         expect(get('dialog, style, .aff-controls')).to.be.null;
     });

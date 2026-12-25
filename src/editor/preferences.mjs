@@ -1,26 +1,14 @@
-import { copySettings, feedNames, feedSettingsChanged, sameSettings, setFeedMode } from '../settings.mjs';
+import { feedNames, feedSettingsChanged, sameSettings, setFeedMode } from '../settings.mjs';
 import { elements, feedLabels, modes } from './controls.mjs';
 
 function listFeeds(names) {
     return new Intl.ListFormat('en').format(names.map(key => feedLabels[key]));
 }
 
-export function scopeText(settings, feedName) {
-    const mode = settings.feeds[feedName]?.mode;
-
-    if (mode === 'disabled') {
-        return settings.feeds[feedName].custom
-            ? 'Use shared defaults, resume your custom rules or copy the defaults again.'
-            : 'Choose Default for shared rules or Custom for a separate copy.';
-    }
-
-    if (mode === 'custom') {
-        return `Only changes ${feedLabels[feedName]}.`;
-    }
-
+export function defaultsScope(settings) {
     const names = feedNames.filter(key => settings.feeds[key].mode === 'default');
 
-    return names.length ? `Shared by ${listFeeds(names)}.` : 'No feeds currently use the defaults.';
+    return names.length ? `Changes apply to ${listFeeds(names)}.` : 'No feeds use these rules. Choose Default in Preferences to use them on a feed.';
 }
 
 export function changesText(saved, draft) {
@@ -39,47 +27,71 @@ export function changesText(saved, draft) {
     return sameSettings(saved, draft) ? '' : 'No active feed will change.';
 }
 
-export function feedSelect(document, draft, key, remember, onChange) {
-    const { select } = elements(document);
+function feedControls(document, draft, key, { change, copyDefaults }) {
+    const { button, select } = elements(document);
     const feed = draft.feeds[key];
-    const options = { ...modes };
+    const label = feedLabels[key];
 
-    if (!feed.custom) {
-        options.custom = 'Custom · Copy defaults';
-    } else {
-        if (feed.mode !== 'custom') {
-            options.custom = 'Resume saved custom rules';
-        }
-
-        options.copy = 'Copy defaults';
-    }
-
-    const control = select(feedLabels[key], feed.mode, options, (mode) => {
-        if (mode === 'copy') {
-            remember('Copied defaults');
-            feed.custom = copySettings(draft.shared);
-            mode = 'custom';
-        }
-
+    const control = select(label, feed.mode, modes, (mode) => {
         setFeedMode(draft, key, mode);
-        onChange(control);
+        change(key);
     });
 
     control.className = 'aff-feed-mode';
     control.dataset.feed = key;
 
-    return control;
+    if (feed.mode !== 'custom') {
+        return { control };
+    }
+
+    const copy = button('Copy defaults', () => copyDefaults(key), 'aff-link aff-copy-defaults', `Copy defaults to ${label}`);
+
+    copy.title = `Replace the custom rules and phrases for ${label} with a copy of the defaults.`;
+
+    return { control, copy };
 }
 
-export function preferencesForm(document, draft, makeSelect, edit, refresh) {
+export function feedScope(document, draft, key, actions) {
     const { element, button } = elements(document);
-    const explanation = 'Default shares rules across feeds. Custom keeps a separate copy. Disabled stops filtering and automatic loading.';
+    const { control, copy } = feedControls(document, draft, key, actions);
+    const feed = draft.feeds[key];
+    const scope = element('div', 'aff-scope', control);
+
+    if (feed.mode === 'custom') {
+        scope.append(element('span', '', `Only changes ${feedLabels[key]}.`), copy);
+    } else {
+        const custom = feed.custom ? 'Choose Custom to use your previous rules for this feed.' : 'Choose Custom for your own copy of the defaults.';
+
+        if (feed.mode === 'disabled') {
+            scope.append(element('span', '', 'Filtering and automatic loading are off. ' + custom));
+        } else {
+            const title = element('h3', '', 'Shared defaults');
+            const shared = element('div', '', defaultsScope(draft));
+            const edit = button('Edit defaults', actions.editDefaults, 'aff-link aff-edit-defaults');
+
+            scope.append(element('span', '', custom), element('div', 'aff-shared', title, shared, edit));
+        }
+    }
+
+    return scope;
+}
+
+export function preferencesForm(document, draft, actions, refresh) {
+    const { element, button } = elements(document);
+    const explanation = 'Edit shared rules in Defaults. Custom reopens a feed’s own rules or starts with a copy. Disabled stops filtering and automatic loading.';
     const feeds = element('section', '', element('h3', '', 'Feed preferences'), element('p', '', explanation));
 
     for (const [key, label] of Object.entries(feedLabels)) {
-        const change = button('Edit', () => edit(key), 'aff-link aff-edit-feed', `Edit ${label} filters`);
+        const { control, copy } = feedControls(document, draft, key, actions);
+        const row = element('div', 'aff-feed-row', element('span', '', label), control);
 
-        feeds.append(element('div', 'aff-feed-row', element('span', '', label), makeSelect(key), change));
+        if (copy) {
+            const edit = button('Edit', () => actions.edit(key), 'aff-link aff-edit-feed', `Edit ${label} filters`);
+
+            row.append(element('div', 'aff-feed-actions', edit, copy));
+        }
+
+        feeds.append(row);
     }
 
     const target = element('input', '');

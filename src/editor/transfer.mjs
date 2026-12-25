@@ -34,7 +34,7 @@ function compare(document, draft, saved, recovery) {
     }
 
     row('Minimum visible', draft.targetLoadCount, saved?.targetLoadCount);
-    row('Shared rules', describeRules(draft.shared), describeRules(saved?.shared));
+    row('Shared defaults', describeRules(draft.shared), describeRules(saved?.shared));
 
     for (const [name, label] of Object.entries(feedLabels)) {
         const feed = draft.feeds[name];
@@ -123,7 +123,7 @@ function showReview(options, saved) {
         element(
             'div',
             'aff-tools',
-            button('Edit filters', () => showPage('filters'), 'aff-link'),
+            button('Edit defaults', () => showPage('defaults'), 'aff-link'),
             button('Edit preferences', () => showPage('preferences'), 'aff-link'),
             button(recovery ? 'Discard review' : 'Start over', discardReview, 'aff-link aff-discard'),
         ),
@@ -300,7 +300,7 @@ export function renderTransfer(options, saved) {
         'details',
         '',
         element('summary', '', 'No backup of your edited script?'),
-        element('p', '', 'Check your manager backups or another browser, profile or device that still has the edited script. Save it before it updates. A fresh download contains only defaults and cannot recover your edits. If no copy survives, choose Filters to rebuild your rules.'),
+        element('p', '', 'Check your manager backups or another browser, profile or device that still has the edited script. Save it before it updates. A fresh download contains only defaults and cannot recover your edits. If no copy survives, choose Defaults to rebuild your shared rules.'),
     );
 
     const copy = element('section', '', element('h3', '', 'Export preferences'));

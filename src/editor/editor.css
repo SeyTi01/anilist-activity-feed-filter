@@ -318,9 +318,10 @@ html:has(.aff-dialog[open]) {
     min-height: 0;
 }
 
-.aff-dialog:has(.aff-breakdown:not([hidden])) .aff-workspace:has(.aff-scope:only-child) {
-    /* A disabled feed only has one row, but the current feed can still have matches. */
-    height: 240px;
+.aff-dialog:has(.aff-breakdown:not([hidden])) .aff-scope:only-child {
+    /* Leave room for preview results when the feed has no rule editor. */
+    min-height: 152px;
+    align-content: flex-start;
 }
 
 .aff-dialog .aff-body {
@@ -402,12 +403,46 @@ html:has(.aff-dialog[open]) {
     font-weight: 500;
 }
 
-.aff-dialog .aff-scope {
+.aff-dialog .aff-scope:not(:only-child) {
     margin-bottom: 16px;
 }
 
-.aff-dialog .aff-scope select {
+.aff-dialog .aff-scope {
+    flex-wrap: wrap;
+}
+
+.aff-dialog .aff-shared {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 10px;
+    flex-basis: 100%;
+    padding: 14px;
+    border-radius: 8px;
+    background: var(--aff-tint);
+}
+
+.aff-dialog .aff-shared h3 {
+    color: var(--aff-ink);
+}
+
+.aff-dialog .aff-edit-defaults {
+    grid-column: 2;
+    grid-row: 1 / 3;
+}
+
+.aff-dialog .aff-scope :is(select, button) {
     flex: none;
+}
+
+.aff-dialog .aff-scope span {
+    flex: 1;
+}
+
+.aff-dialog .aff-scope .aff-edit-defaults,
+.aff-dialog .aff-feed-actions .aff-edit-feed {
+    padding-inline: 12px;
+    background: var(--aff-selected);
 }
 
 .aff-dialog .aff-feed-mode {
@@ -416,10 +451,16 @@ html:has(.aff-dialog[open]) {
 
 .aff-dialog .aff-feed-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) auto 180px;
     align-items: center;
     gap: 12px;
     margin-block: 8px;
+}
+
+.aff-dialog .aff-feed-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
 }
 
 .aff-dialog .aff-feed-row > span {
@@ -684,6 +725,10 @@ html:has(.aff-dialog[open]) {
     justify-content: space-between;
 }
 
+.aff-dialog .aff-undo-draft {
+    flex: none;
+}
+
 .aff-dialog .aff-count {
     color: var(--aff-link);
     font-variant-numeric: tabular-nums;
@@ -748,13 +793,48 @@ html:has(.aff-dialog[open]) {
         font-size: 13px;
     }
 
+    .aff-dialog .aff-scope {
+        justify-content: space-between;
+    }
+
+    .aff-dialog .aff-scope:has(.aff-copy-defaults) span {
+        order: 1;
+        flex-basis: 100%;
+    }
+
+    .aff-dialog .aff-shared {
+        padding: 10px;
+    }
+
+    .aff-dialog .aff-shared h3 {
+        font-size: 14px;
+    }
+
+    .aff-dialog .aff-edit-defaults {
+        grid-row: 1;
+    }
+
+    .aff-dialog .aff-shared > div {
+        grid-column: 1 / -1;
+    }
+
     .aff-dialog .aff-choices {
         grid-template-columns: repeat(2, 1fr);
     }
 
     .aff-dialog .aff-feed-row {
+        grid-template-columns: minmax(0, 1fr) auto;
         gap: 4px;
         font-size: 13px;
+    }
+
+    .aff-dialog .aff-feed-actions {
+        grid-column: 1 / -1;
+    }
+
+    .aff-dialog .aff-feed-row + .aff-feed-row {
+        border-top: 1px solid var(--aff-line);
+        padding-top: 8px;
     }
 
     .aff-dialog .aff-feed-mode {
@@ -830,8 +910,9 @@ html:has(.aff-dialog[open]) {
 }
 
 @media (max-width: 360px) {
-    .aff-dialog .aff-scope {
-        align-items: start;
+    .aff-dialog .aff-tabs {
+        font-size: 12px;
+        gap: 4px;
     }
 
     .aff-dialog .aff-actions button {

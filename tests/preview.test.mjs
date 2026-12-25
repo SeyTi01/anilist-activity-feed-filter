@@ -10,31 +10,72 @@ async function toggle(details) {
     await changed;
 }
 
+function simulateLayout(window) {
+    let resize;
+
+    window.ResizeObserver = class {
+        constructor(callback) {
+            resize = callback;
+        }
+
+        observe() {}
+        disconnect() {}
+    };
+
+    window.requestAnimationFrame = callback => window.setTimeout(callback, 0);
+    window.cancelAnimationFrame = window.clearTimeout;
+
+    return target => resize([{ target }]);
+}
+
 describe('Rule match details', () => {
     let dom;
 
     afterEach(() => dom.dispose());
 
+    it('distinguishes a short disabled panel from a cramped screen and cancels pending layout on close', () => {
+        dom = createEditorDom({ cards: activities.text, after: '' });
+        const { window, get, open, change, clock } = dom;
+        const resize = simulateLayout(window);
+
+        window.HTMLElement.prototype.scrollIntoView = () => {};
+
+        open();
+        change('.aff-feed-mode', 'disabled');
+        const dialog = get('dialog');
+
+        // The small panel takes 390px, but there is space for the Custom editor to grow.
+        Object.defineProperty(dialog, 'clientHeight', { value: 390 });
+        Object.defineProperty(get('header'), 'offsetHeight', { value: 78 });
+        Object.defineProperty(get('.aff-tabs'), 'offsetHeight', { value: 40 });
+        Object.defineProperty(get('footer'), 'offsetHeight', { value: 165 });
+        dialog.style.maxHeight = '548px';
+        resize(dialog);
+        clock.tick(0);
+        expect(dialog.classList.contains('aff-scroll-dialog')).to.be.false;
+        change('.aff-feed-mode', 'custom');
+        dialog.style.maxHeight = '400px';
+        resize(dialog);
+        expect(dialog.classList.contains('aff-scroll-dialog')).to.be.false;
+        clock.tick(0);
+        expect(dialog.classList.contains('aff-scroll-dialog')).to.be.true;
+        dialog.style.maxHeight = '548px';
+        resize(dialog);
+        get('.aff-cancel').click();
+        expect(clock.countTimers()).to.equal(0);
+    });
+
     it('reveals examples inside the results without scrolling the dialog to the toggle', async () => {
         dom = createEditorDom({ cards: activities.uncommented, after: '' });
-        const { window, document, get, open, check } = dom;
+        const { window, document, get, openDefaults, check, clock } = dom;
         const scrolled = [];
-        let resize;
-
-        window.ResizeObserver = class {
-            constructor(callback) {
-                resize = callback;
-            }
-
-            observe() {}
-            disconnect() {}
-        };
+        const resize = simulateLayout(window);
 
         window.HTMLElement.prototype.scrollIntoView = function () {
             scrolled.push(this);
         };
 
-        open();
+        openDefaults();
         check('No comments');
         const panel = get('.aff-breakdown');
         const heading = panel.querySelector('summary');
@@ -43,7 +84,8 @@ describe('Rule match details', () => {
 
         heading.focus();
         await toggle(panel);
-        resize([{ target: results }]);
+        resize(results);
+        clock.tick(0);
         expect(document.activeElement).to.equal(heading);
         // jsdom has no layout. Put the examples below the visible rule counts.
         Object.defineProperty(reasons, 'offsetTop', { value: 240 });
@@ -53,7 +95,8 @@ describe('Rule match details', () => {
         expect(get('.aff-hits').textContent).to.include('Activity 1');
         heading.focus();
         await toggle(panel);
-        resize([{ target: results }]);
+        resize(results);
+        clock.tick(0);
         expect(scrolled).to.be.empty;
         expect(document.activeElement).to.equal(heading);
         expect(reasons.open).to.be.false;
@@ -66,14 +109,14 @@ describe('Rule match details', () => {
         initial.shared.groups = [['images'], ['images', 'unliked'], ['unliked'], ['containsStrings']];
         initial.shared.keywords = [['other'], ['Star', '月']];
         dom = createEditorDom({ initial, cards: post + post + textActivity('Star 月', { message: true }) + listActivity('Star'), after: '' });
-        const { get, all, open, check, apply, manager, visibleCards } = dom;
+        const { get, all, openDefaults, check, apply, manager, visibleCards } = dom;
         const before = new Map(manager.values);
 
         for (const card of all('.activity-entry').slice(0, 2)) {
             card.dataset.activityId = '123';
         }
 
-        open();
+        openDefaults();
         expect(get('.aff-count').textContent).to.include('1 of 3');
         expect(get('.aff-summary').textContent).to.include('1 more');
         expect(all('.aff-rule-counts li')).to.be.empty;
@@ -99,9 +142,9 @@ describe('Rule match details', () => {
         const post = textActivity('&lt;img src=x&gt; 🌙' + 'Long excerpt '.repeat(8) + 'private ending');
 
         dom = createEditorDom({ cards: post.repeat(7) });
-        const { get, all, open, check, flush, clicks, manager, document, feed } = dom;
+        const { get, all, openDefaults, check, flush, clicks, manager, document, feed } = dom;
 
-        open();
+        openDefaults();
         check('Text only');
         const panel = get('.aff-breakdown');
 
@@ -138,13 +181,13 @@ describe('Rule match details', () => {
 
     it('reports a matching copy even when another rendering of that same activity remains visible', async () => {
         dom = createEditorDom({ cards: activities.text + activities.images, after: '' });
-        const { get, all, open, check } = dom;
+        const { get, all, openDefaults, check } = dom;
 
         for (const card of all('.activity-entry')) {
             card.dataset.activityId = '123';
         }
 
-        open();
+        openDefaults();
         check('Images');
         expect(get('.aff-count').textContent).to.include('1 of 1 visible').and.not.to.include('No matches');
         await toggle(get('.aff-breakdown'));
@@ -178,9 +221,9 @@ describe('Rule match details', () => {
 
     it('updates zero counts as matching activities arrive and clears explanations for incomplete drafts', async () => {
         dom = createEditorDom({ cards: activities.text, after: '' });
-        const { get, open, check, feed, flush } = dom;
+        const { get, openDefaults, check, feed, flush } = dom;
 
-        open();
+        openDefaults();
         expect(get('.aff-breakdown').hidden).to.be.true;
         check('Images');
         await toggle(get('.aff-breakdown'));

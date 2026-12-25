@@ -29,15 +29,21 @@ On a feed with no saved settings, choose **Configure**, **Import 1.x settings** 
 
 The label beside **Filters** shows whether setup is pending, the feed is disabled or paused, or your settings need attention. An active feed shows its rule count. **0 rules · Auto-load** means all activities are visible and the minimum still applies.
 
-To see only activities with comments on anime and manga Social, open **Filters** and choose **Custom · Copy defaults**. Under **Hide matching**, check only **No comments** and leave **Combinations** empty. Review the preview, then choose **Apply**.
+To see only activities with comments on anime and manga Social, open **Filters** on Social and choose **Custom**. Under **Hide matching**, check only **No comments** and leave **Combinations** empty. Review the preview, then choose **Apply**.
 
 **Pause** reveals all cards and stops automatic loading. If you edit only another feed, this feed stays paused. The preview shows what you will see after resuming.
 
-In **Preferences**, use **Edit** beside any feed, including signed-out Home. The preview always counts activities on the page you have open. Check the names of the affected feeds above **Apply**.
+### Shared defaults and individual feeds
 
-- **Default** shares rules across feeds. Anime and manga Social share one selection.
-- **Custom** gives a feed its own rules. To return to a previous custom setup, choose **Resume saved custom rules**. **Copy defaults** replaces the custom rules with a fresh copy.
-- **Disabled** shows all activities and stops automatic loading. Switching to **Default** or **Disabled** keeps your custom rules for later. The minimum applies to every enabled feed.
+Open **Defaults** to edit the shared rules. The names above the rules show which feeds use them. For example, if Home and Social use **Default**, changing the shared rules affects both when you apply.
+
+Choose a mode for the current feed in **Feed**, or manage all four feeds in **Preferences**. Anime and manga Social share one selection.
+
+- **Default** follows the shared rules. Choose **Edit defaults** to open the shared editor.
+- **Custom** shows the rules for this feed only. The first time, it starts with a copy of the defaults. Switching away and back keeps your own edits. **Copy defaults** replaces the custom rules and phrases with a fresh copy. Use **Undo** before your next edit to reverse the copy.
+- **Disabled** shows all activities and stops automatic loading. The minimum applies to every enabled feed.
+
+To edit another feed, including signed-out Home, select **Custom** beside it in **Preferences**, then choose **Edit**. The preview counts only activities on the page you have open. Check the names of the affected feeds above **Apply**.
 
 ### Combine conditions
 
@@ -70,7 +76,7 @@ Use **Stop search** on the panel or in the editor to stop loading without discar
 1. **Before updating**, save the complete edited script from your manager as a local text file. Include the header so the importer can identify the version.
 2. **After updating**, open **Import 1.x settings** or **Filters → Import & export**. Choose your saved file or select **Paste text** and paste into the private field. The importer accepts scripts from 1.8 through 1.8.6, a `config` declaration or just its object. It reads literal values locally and discards the source. If private paste is unavailable, choose a file.
 3. If asked, choose whether **Images** also matched GIFs. Versions through 1.8.2 included GIFs. From 1.8.3 they were separate. Check the rules, feeds, keywords and minimum against the review. Linked conditions override their individual switches.
-4. If you picked the wrong file, use **Back** or **Choose another file** at the GIF question. During review, **Start over** returns to the earlier draft. Make corrections in **Filters** or **Preferences** and use **Back to review** to check them. **Apply to all feeds** saves the reviewed settings in your manager. An import that replaces saved settings offers **Undo**.
+4. If you picked the wrong file, use **Back** or **Choose another file** at the GIF question. During review, **Start over** returns to the earlier draft. Choose **Edit defaults** for shared rules or **Edit preferences** for individual feeds and the minimum. Use **Back to review** to check your changes. **Apply to all feeds** saves the reviewed settings in your manager. An import that replaces saved settings offers **Undo**.
 
 **Missing your backup?** Check manager exports or another browser, profile or device that still has the edited script. Save that copy before it updates. A fresh download only has the author's defaults. It cannot reconstruct personal edits from an overwritten script. If no copy survives, rebuild your rules with **Configure**. For older scripts or custom logic, enter the rules manually.
 

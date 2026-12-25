@@ -1,17 +1,34 @@
 import { canonical, copySettings, defaultSettings, effectiveRules, feedNames, hasActiveBlankKeyword, hasBlankKeywords, removeBlankKeywords, shouldRestartFeed, validateSettings } from '../settings.mjs';
 import { SettingsConflictError } from '../storage.mjs';
 import { elements, feedLabels, filtersIcon } from './controls.mjs';
-import { changesText, feedSelect, preferencesForm, scopeText } from './preferences.mjs';
+import { changesText, defaultsScope, feedScope, preferencesForm } from './preferences.mjs';
 import { createPreview } from './preview.mjs';
 import { rulesForm } from './rules.mjs';
 
-function draftProblem(settings, rules) {
-    if (rules?.groups.some(group => group.includes(''))) {
-        return { page: 'filters', field: '.aff-group select', message: 'Choose every condition in the group or remove it.' };
+function ruleProblem(rules) {
+    if (rules.groups.some(group => group.includes(''))) {
+        return { field: '.aff-group select', message: 'Choose every condition in the group or remove it.' };
     }
 
-    if (rules && hasActiveBlankKeyword(rules)) {
-        return { page: 'filters', field: '.aff-keyword', message: 'Enter a keyword with more than whitespace or remove the blank field.' };
+    if (hasActiveBlankKeyword(rules)) {
+        return { field: '.aff-keyword', message: 'Enter a keyword with more than whitespace or remove the blank field.' };
+    }
+}
+
+function draftProblem(settings) {
+    const shared = ruleProblem(settings.shared);
+
+    if (shared) {
+        return { ...shared, page: 'defaults', message: `Shared defaults · ${shared.message}` };
+    }
+
+    for (const feed of feedNames) {
+        const { mode, custom } = settings.feeds[feed];
+        const problem = mode === 'custom' && ruleProblem(custom);
+
+        if (problem) {
+            return { ...problem, page: 'filters', feed, message: `${feedLabels[feed]} · ${problem.message}` };
+        }
     }
 
     if (!Number.isSafeInteger(settings.targetLoadCount) || settings.targetLoadCount < 1) {
@@ -19,14 +36,6 @@ function draftProblem(settings, rules) {
     }
 
     if (hasBlankKeywords(settings)) {
-        for (const feed of feedNames) {
-            const other = effectiveRules(settings, feed);
-
-            if (other && hasActiveBlankKeyword(other)) {
-                return { page: 'filters', field: '.aff-keyword', feed, message: `There is a blank keyword in ${feedLabels[feed]}. Edit or remove it.` };
-            }
-        }
-
         return { page: 'repair', message: 'Remove blank keywords from inactive lists before applying.' };
     }
 }
@@ -44,10 +53,14 @@ function watchLayout(dialog, workspace, results) {
         return;
     }
 
-    const observer = new window.ResizeObserver((entries) => {
-        // Notices and long summaries can leave too little room for a separate scrolling panel.
+    let frame;
+
+    function updateLayout(entries) {
+        frame = undefined;
+        // A short Default or Disabled panel can still have room to grow when switching to Custom.
         const fixed = Array.from(dialog.children).filter(child => child !== workspace);
-        const available = dialog.clientHeight - fixed.reduce((height, child) => height + child.offsetHeight, 0);
+        const limit = Number.parseFloat(window.getComputedStyle(dialog).maxHeight) || dialog.clientHeight;
+        const available = limit - fixed.reduce((height, child) => height + child.offsetHeight, 0);
 
         dialog.classList.toggle('aff-scroll-dialog', available < 160);
 
@@ -65,6 +78,18 @@ function watchLayout(dialog, workspace, results) {
 
             focus.scrollIntoView({ block: expanded ? 'start' : 'nearest', inline: 'nearest' });
         }
+    }
+
+    function cancelLayout() {
+        if (frame !== undefined) {
+            window.cancelAnimationFrame(frame);
+        }
+    }
+
+    const observer = new window.ResizeObserver((entries) => {
+        // Changing the scrolling area also resizes the observed panels.
+        cancelLayout();
+        frame = window.requestAnimationFrame(() => updateLayout(entries));
     });
 
     observer.observe(dialog);
@@ -74,7 +99,10 @@ function watchLayout(dialog, workspace, results) {
         observer.observe(child);
     }
 
-    return observer;
+    return () => {
+        observer.disconnect();
+        cancelLayout();
+    };
 }
 
 export function openEditor({
@@ -127,13 +155,15 @@ export function openEditor({
     const undoBar = element('div', 'aff-undo-bar', undoText, undo);
     const cancel = button('Discard changes', close, 'aff-cancel');
     const apply = button('Apply', save, 'aff-primary');
-    const pages = { filters: 'Filters', preferences: 'Preferences' };
+    const pages = { filters: 'Feed', defaults: 'Defaults', preferences: 'Preferences' };
+    const initialFeed = feedName ?? 'home';
+    const feedActions = { change: showFeed, copyDefaults, edit: key => showFeed(key, 'filters'), editDefaults: () => openTab('defaults') };
     const blankNotice = !saveUnavailable && hasBlankKeywords(settings);
     let draft = copySettings(settings);
-    let editing = feedName;
+    let editing = initialFeed;
     let checkpoint;
     let problem;
-    let layout;
+    let stopLayout;
     let beforeReview;
     let review;
     let currentPage;
@@ -141,8 +171,14 @@ export function openEditor({
     let saving = false;
     let closed = false;
 
-    function currentRules() {
-        return editing ? effectiveRules(draft, editing) : draft.shared;
+    function editableRules() {
+        if (currentPage === 'defaults') {
+            return draft.shared;
+        }
+
+        if (currentPage === 'filters' && draft.feeds[editing].mode === 'custom') {
+            return draft.feeds[editing].custom;
+        }
     }
 
     function applyText(search, resume) {
@@ -183,7 +219,8 @@ export function openEditor({
         }
 
         // Even while editing another feed, only this page has cards to preview.
-        const rules = feedName ? effectiveRules(draft, feedName) : currentRules();
+        const previewFeed = feedName ?? (currentPage === 'filters' ? editing : null);
+        const rules = previewFeed ? effectiveRules(draft, previewFeed) : draft.shared;
         const { loaded, visible, hasMatches, summary: description } = breakdown.update(rules);
         const paused = isPaused() && !!rules;
         const restart = shouldRestartFeed(appliedSettings, draft, feedName, { paused, searching });
@@ -192,7 +229,8 @@ export function openEditor({
         const noMatches = rules?.groups.length && !hasMatches;
         const result = search ? ' so far' : noMatches ? ' · No matches' : !visible ? ' · None visible' : '';
         const here = feedLabels[feedName];
-        const prefix = paused ? `${here} after resuming · ` : here && feedName !== editing ? `${here} preview · ` : '';
+        const elsewhere = currentPage === 'defaults' ? rules !== draft.shared : feedName !== editing;
+        const prefix = paused ? `${here} after resuming · ` : here && elsewhere ? `${here} preview · ` : '';
 
         showText(apply, applyText(search, resume));
         showText(count, prefix + (loaded ? `${visible} of ${loaded} visible${result}` : 'No activities loaded'));
@@ -206,7 +244,7 @@ export function openEditor({
     }
 
     function showProblem() {
-        const here = problem && !problem.feed && currentPage === problem.page;
+        const here = problem && currentPage === problem.page && (!problem.feed || problem.feed === editing);
         const field = here ? problemField(problem) : null;
 
         for (const control of body.querySelectorAll('[aria-invalid]')) {
@@ -224,23 +262,18 @@ export function openEditor({
         fix.hidden = !problem || here || (currentPage === 'transfer' && !!review);
         showText(fix, problem?.page === 'repair' ? 'Review blank keywords' : 'Go to field');
 
-        // Other preferences remain editable. Never copy a partial rule or strand its editor.
-        const unfinished = problem?.page === 'filters' && !problem.feed;
+        // A feed must stay in Custom until its unfinished fields can be saved.
+        const unfinishedDefaults = problem?.page === 'defaults';
 
         for (const control of body.querySelectorAll('.aff-feed-mode')) {
-            const key = control.dataset.feed;
+            const feed = draft.feeds[control.dataset.feed];
 
-            control.disabled = unfinished && key === editing;
-
-            for (const option of control.options) {
-                const copies = option.value === 'copy' || (option.value === 'custom' && !draft.feeds[key].custom);
-
-                option.disabled = unfinished && currentRules() === draft.shared && copies;
-            }
+            control.disabled = feed.mode === 'custom' && !!ruleProblem(feed.custom);
+            control.querySelector('[value="custom"]').disabled = unfinishedDefaults && !feed.custom;
         }
 
-        for (const edit of body.querySelectorAll('.aff-edit-feed')) {
-            edit.disabled = unfinished && edit.parentElement.querySelector('select').dataset.feed !== editing;
+        for (const copy of body.querySelectorAll('.aff-copy-defaults')) {
+            copy.disabled = unfinishedDefaults;
         }
     }
 
@@ -249,7 +282,7 @@ export function openEditor({
             return;
         }
 
-        problem = draftProblem(draft, currentRules());
+        problem = draftProblem(draft);
         apply.disabled = saveUnavailable || reload.isConnected || (currentPage === 'transfer' && !review);
         showText(error, '');
 
@@ -280,7 +313,7 @@ export function openEditor({
         }
 
         closed = true;
-        layout?.disconnect();
+        stopLayout?.();
         breakdown.clear();
         disposeTransfer?.();
         dialog.close?.();
@@ -302,9 +335,13 @@ export function openEditor({
             return;
         }
 
-        if (issue.feed) {
-            editFeed(issue.feed);
-        } else if (currentPage !== issue.page) {
+        if (issue.feed && (currentPage !== 'filters' || issue.feed !== editing)) {
+            showFeed(issue.feed, 'filters');
+
+            return;
+        }
+
+        if (currentPage !== issue.page) {
             showPage(issue.page);
         }
 
@@ -357,67 +394,59 @@ export function openEditor({
         draft = checkpoint.draft;
         editing = checkpoint.editing;
         checkpoint = null;
-        showPage(page);
-        tabs.querySelector('[aria-selected="true"]').focus();
+        openTab(page);
     }
 
     function resetDraft() {
         if (currentPage === 'preferences') {
             remember('Reset all preferences');
             draft = defaultSettings();
-            editing = feedName;
+            editing = initialFeed;
         } else {
             remember('Reset filters');
-            Object.assign(currentRules(), defaultSettings().shared);
+            Object.assign(editableRules(), defaultSettings().shared);
         }
 
         showPage(currentPage);
         undo.focus();
     }
 
-    function makeSelect(key) {
-        return feedSelect(document, draft, key, remember, (control) => {
-            if (currentPage === 'filters') {
-                showPage(currentPage);
-                body.querySelector('.aff-feed-mode').focus();
-            } else {
-                const next = makeSelect(key);
-
-                control.replaceWith(next);
-                refresh();
-                next.focus();
-            }
-        });
-    }
-
-    function editFeed(key) {
-        editing = key;
-        showPage('filters');
-        body.querySelector('.aff-feed-mode').focus();
-    }
-
-    function showFilters() {
-        const scope = element('div', 'aff-scope');
-
-        if (editing) {
-            scope.append(makeSelect(editing));
+    function showFeed(key, page = currentPage) {
+        if (page === 'filters') {
+            editing = key;
         }
 
-        scope.append(element('span', '', scopeText(draft, editing)));
-        body.append(scope);
+        showPage(page);
+        const control = body.querySelector(`[data-feed="${key}"]`);
 
-        if (currentRules()) {
-            body.append(rulesForm(document, currentRules(), refresh, remember));
+        if (!control.disabled) {
+            control.focus();
+        } else if (page === 'preferences') {
+            control.closest('.aff-feed-row').querySelector('.aff-edit-feed').focus();
+        } else {
+            problemField(ruleProblem(draft.feeds[key].custom)).focus();
         }
+    }
+
+    function copyDefaults(key) {
+        remember(`Copied defaults to ${feedLabels[key]}`);
+        draft.feeds[key].custom = copySettings(draft.shared);
+        showPage(currentPage);
+        undo.focus();
+    }
+
+    function openTab(name) {
+        showPage(name);
+        tabs.querySelector('[aria-selected="true"]').focus();
     }
 
     function showReset() {
-        if (currentPage === 'transfer' || (currentPage === 'filters' && !currentRules())) {
+        if (currentPage !== 'preferences' && !editableRules()) {
             return;
         }
 
         const all = currentPage === 'preferences';
-        const scope = currentRules() === draft.shared ? 'shared defaults' : feedLabels[editing];
+        const scope = currentPage === 'defaults' ? 'shared defaults' : feedLabels[editing];
 
         reset.textContent = all ? 'Reset all' : 'Reset filters';
         resetScope.textContent = all
@@ -436,7 +465,7 @@ export function openEditor({
         validateSettings(value, { allowBlankKeywords: true });
         beforeReview ??= { draft, editing, checkpoint };
         checkpoint = null;
-        editing = feedName;
+        editing = initialFeed;
         review = source;
         draft = copySettings(value);
         refresh();
@@ -456,7 +485,7 @@ export function openEditor({
         dialog.scrollTop = 0;
         body.setAttribute('aria-labelledby', `aff-tab-${name}`);
 
-        showText(subtitle, name === 'filters' ? feedLabels[editing] ?? 'Shared defaults' : pages[name]);
+        showText(subtitle, name === 'filters' ? feedLabels[editing] : name === 'defaults' ? 'Shared defaults' : pages[name]);
         reviewing.hidden = !review;
         back.hidden = name === 'transfer';
         showText(reviewText, review?.recovery ? 'Reviewing previous settings' : 'Editing import');
@@ -471,14 +500,16 @@ export function openEditor({
         }
 
         if (name === 'filters') {
-            showFilters();
+            body.append(feedScope(document, draft, editing, feedActions));
+        } else if (name === 'defaults') {
+            body.append(element('div', 'aff-scope', defaultsScope(draft)));
         } else if (name === 'preferences') {
-            body.append(...preferencesForm(document, draft, makeSelect, editFeed, refresh));
+            body.append(...preferencesForm(document, draft, feedActions, refresh));
         } else {
             disposeTransfer = renderTransfer({
                 container: body,
                 getDraft: () => copySettings(draft),
-                problem: draftProblem(draft, currentRules()),
+                problem: draftProblem(draft),
                 focusProblem,
                 openReview,
                 review,
@@ -494,15 +525,17 @@ export function openEditor({
                     checkpoint = beforeReview.checkpoint;
                     beforeReview = null;
                     review = null;
-                    showPage('transfer');
-                    tabs.querySelector('[aria-selected="true"]').focus();
+                    openTab('transfer');
                 },
                 close,
-                showPage(page) {
-                    showPage(page);
-                    tabs.querySelector('[aria-selected="true"]').focus();
-                },
+                showPage: openTab,
             });
+        }
+
+        const rules = editableRules();
+
+        if (rules) {
+            body.append(rulesForm(document, rules, refresh, remember));
         }
 
         showReset();
@@ -581,8 +614,7 @@ export function openEditor({
         if (blankNotice) {
             banner.append(button('Remove blank keywords', () => {
                 removeBlankKeywords(draft);
-                showPage(currentPage);
-                tabs.querySelector('[aria-selected="true"]').focus();
+                openTab(currentPage);
             }, 'aff-link aff-remove-blank-keywords'));
         } else if (!saveUnavailable) {
             banner.append(button('Dismiss', () => {
@@ -597,7 +629,9 @@ export function openEditor({
 
     dialog.append(workspace, footer);
     document.body.append(dialog);
-    showPage(Object.hasOwn(pages, initialPage) ? initialPage : 'filters');
+    const firstPage = feedName ? 'filters' : 'defaults';
+
+    showPage(initialPage !== 'filters' && Object.hasOwn(pages, initialPage) ? initialPage : firstPage);
 
     if (dialog.showModal) {
         dialog.showModal();
@@ -605,7 +639,7 @@ export function openEditor({
         dialog.open = true;
     }
 
-    layout = watchLayout(dialog, workspace, breakdown.results);
+    stopLayout = watchLayout(dialog, workspace, breakdown.results);
     tabs.querySelector('[aria-selected="true"]').focus();
 
     return { refresh: previewCards, close, dialog, reviewPrevious };

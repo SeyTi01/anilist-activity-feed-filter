@@ -147,7 +147,8 @@ describe('Setup, import review and recovery', () => {
         expect(get('.aff-count').textContent).to.include('2 of 3');
         expect(get('.aff-reviewing').hidden).to.be.false;
         expect(get('.aff-reviewing button').hidden).to.be.true;
-        get('#aff-tab-filters').click();
+        dom.all('.aff-review button').find(button => button.textContent === 'Edit defaults').click();
+        expect(dom.document.activeElement).to.equal(get('#aff-tab-defaults'));
         check('Text only');
         expect(get('.aff-reviewing').textContent).to.include('Editing import');
         expect(get('.aff-actions .aff-primary').textContent).to.equal('Apply to all feeds & search');
@@ -193,21 +194,22 @@ describe('Setup, import review and recovery', () => {
         manager.storage.save({ ...defaultSettings(), targetLoadCount: 5 });
         manager.values.set('activityFeedFilter.settings', 'broken');
         dom = createEditorDom({ manager, after: '' });
-        const { open, get, check, document } = dom;
+        const { openDefaults, get, check, document } = dom;
         const before = new Map(manager.values);
 
-        open();
+        openDefaults();
         check('Images');
         get('.aff-notice .aff-restore').click();
         expect(document.activeElement).to.equal(get('.aff-review h3'));
-        get('#aff-tab-preferences').click();
+        dom.all('.aff-review button').find(button => button.textContent === 'Edit preferences').click();
+        expect(document.activeElement).to.equal(get('#aff-tab-preferences'));
         expect(get('.aff-reviewing').hidden).to.be.false;
         expect(get('.aff-reviewing').textContent).to.include('Reviewing previous settings');
         expect(get('.aff-actions .aff-primary').textContent).to.equal('Apply to all feeds');
         get('.aff-reviewing button').click();
         get('.aff-discard').click();
         expect(get('.aff-reviewing').hidden).to.be.true;
-        get('#aff-tab-filters').click();
+        get('#aff-tab-defaults').click();
         expect(get('.aff-notice').hidden).to.be.false;
         expect(get('.aff-notice').textContent).to.include('damaged');
         expect(get('.aff-notice .aff-restore').hidden).to.be.false;
@@ -238,13 +240,15 @@ describe('Setup, import review and recovery', () => {
         expect(document.activeElement).to.equal(get(minimum));
         expect(get(minimum).value).to.equal('');
         change(minimum, '17');
-        get('#aff-tab-filters').click();
+        get('#aff-tab-defaults').click();
         all('button').find(button => button.textContent === '+ Add group').click();
         change('[aria-label="Group 1, condition 1"]', 'images');
+        get('#aff-tab-filters').click();
         get('#aff-tab-transfer').click();
         expect(get('.aff-compare')).to.be.null;
         expect(get('.aff-review').textContent).to.include('Incomplete').and.to.include('condition');
         get('.aff-fix-field').click();
+        expect(get('#aff-tab-defaults').getAttribute('aria-selected')).to.equal('true');
         expect(document.activeElement).to.equal(get(second));
         change(second, 'unliked');
         get('#aff-tab-transfer').click();
@@ -263,7 +267,17 @@ describe('Setup, import review and recovery', () => {
         get('#aff-tab-preferences').focus();
         get('#aff-tab-preferences').click();
 
-        for (const [key, page] of [['ArrowRight', 'transfer'], ['ArrowLeft', 'preferences'], ['End', 'transfer'], ['ArrowRight', 'filters']]) {
+        const keys = [
+            ['ArrowRight', 'transfer'],
+            ['ArrowLeft', 'preferences'],
+            ['ArrowLeft', 'defaults'],
+            ['ArrowLeft', 'filters'],
+            ['End', 'transfer'],
+            ['ArrowRight', 'filters'],
+            ['ArrowRight', 'defaults'],
+        ];
+
+        for (const [key, page] of keys) {
             document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }));
             expect(document.activeElement).to.equal(get('#aff-tab-' + page));
             expect(document.activeElement.getAttribute('aria-selected')).to.equal('true');
@@ -424,7 +438,7 @@ describe('Setup, import review and recovery', () => {
         const count = get('.aff-count').textContent;
 
         expect(count).to.include('1 of 2');
-        get('#aff-tab-filters').click();
+        get('#aff-tab-defaults').click();
 
         for (const [index, phrase] of ['Text\npost', 'Star\nmoon'].entries()) {
             const field = '[aria-label="Keyword ' + (index + 1) + ', term 1"]';
@@ -437,7 +451,7 @@ describe('Setup, import review and recovery', () => {
         get('#aff-tab-transfer').click();
         expect(get('.aff-count').textContent).to.equal(count);
         expect(get('.aff-compare').textContent).to.include('"Text\\npost"').and.to.include('"Star\\r\\nmoon"');
-        get('#aff-tab-filters').click();
+        get('#aff-tab-defaults').click();
         change('[aria-label="Keyword 2, term 1"]', 'Star\nmoon!');
         await apply();
         backup.shared.keywords[1][0] = 'Star\r\nmoon!';
@@ -446,10 +460,10 @@ describe('Setup, import review and recovery', () => {
 
     it('flags a blank required term before saving or searching and preserves spaces in real phrases', async () => {
         dom = createEditorDom({ cards: activities.text });
-        const { open, get, check, change, apply, document, manager, clock, clicks } = dom;
+        const { openDefaults, get, check, change, apply, document, manager, clock, clicks } = dom;
         const second = '[aria-label="Keyword 1, term 2"]';
 
-        open();
+        openDefaults();
         check('Keywords');
         change('[aria-label="Keyword 1, term 1"]', ' Text ');
         get('[aria-label="Add required term to keyword 1"]').click();
@@ -474,7 +488,7 @@ describe('Setup, import review and recovery', () => {
         get('.aff-import').click();
         await chooseFile(dom, JSON.stringify(legacy));
         expect(get('.aff-review .aff-warning').textContent).to.include('blank');
-        get('#aff-tab-filters').click();
+        get('#aff-tab-defaults').click();
         expect(get('.aff-keyword').value).to.equal('  ');
         get('#aff-tab-transfer').click();
         get('.aff-remove-blank-keywords').click();
@@ -482,6 +496,32 @@ describe('Setup, import review and recovery', () => {
         expect(manager.values.size).to.equal(0);
         await apply();
         expect(manager.storage.read().settings.shared.keywords).to.deep.equal([[' Star ']]);
+    });
+
+    it('repairs imported defaults directly even when every feed is custom or disabled', async () => {
+        const backup = defaultSettings();
+
+        setFeedMode(backup, 'home', 'custom');
+        setFeedMode(backup, 'social', 'disabled');
+        backup.feeds.home.custom.groups = [['images']];
+        backup.shared.groups = [['containsStrings']];
+        backup.shared.keywords = [['  ']];
+        dom = createEditorDom({ cards: activities.text, after: '' });
+        const { get, document, change, apply, manager } = dom;
+
+        get('.aff-import').click();
+        await chooseFile(dom, exportPreferences(backup), 'backup.json');
+        get('.aff-fix-field').click();
+        expect(get('#aff-tab-defaults').getAttribute('aria-selected')).to.equal('true');
+        expect(document.activeElement).to.equal(get('.aff-keyword'));
+        change('.aff-keyword', 'Text');
+        get('.aff-reviewing button').click();
+        expect(get('.aff-compare').textContent).to.include('"Text"').and.to.include('Images');
+        expect(manager.values.size).to.equal(0);
+        await apply();
+        backup.shared.keywords = [['Text']];
+        expect(manager.storage.read().settings).to.deep.equal(backup);
+        expect(dom.visibleCards()).to.have.length(1);
     });
 
     it('can repair a backup with blank keywords on another feed without clearing other rules', async () => {

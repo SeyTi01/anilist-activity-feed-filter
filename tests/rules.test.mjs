@@ -12,9 +12,9 @@ describe('Rule guidance and editing', () => {
 
         initial.shared.groups = [['text', 'gifs'], ['images', 'unliked'], ['unliked', 'images'], ['images']];
         dom = createEditorDom({ initial });
-        const { open, get, check, apply, manager } = dom;
+        const { openDefaults, get, check, apply, manager } = dom;
 
-        open();
+        openDefaults();
         const warnings = get('.aff-rule-warnings').textContent;
 
         expect(warnings).to.include('Text only AND GIFs').and.to.include('cannot match');
@@ -30,10 +30,10 @@ describe('Rule guidance and editing', () => {
 
         initial.shared.groups = [['images', 'gifs'], ['unliked', 'gifs']];
         dom = createEditorDom({ initial });
-        const { open, get, change, check } = dom;
+        const { openDefaults, get, change, check } = dom;
         const warnings = () => get('.aff-rule-warnings').textContent;
 
-        open();
+        openDefaults();
         expect(warnings()).to.equal('');
         change('[aria-label="Group 1, condition 1"]', 'text');
         expect(warnings()).to.include('cannot match');
@@ -55,9 +55,9 @@ describe('Rule guidance and editing', () => {
         initial.shared.groups = [['text', 'containsStrings']];
         initial.shared.keywords = [['Text']];
         dom = createEditorDom({ initial, cards: activities.uncommented + activities.text + activities.images, after: '' });
-        const { open, get, check, apply, manager, visibleCards, feed } = dom;
+        const { openDefaults, get, check, apply, manager, visibleCards, feed } = dom;
 
-        open();
+        openDefaults();
         check('Hide matching');
         expect(get('.aff-count').textContent).to.include('2 of 3');
         check('No comments');
@@ -79,9 +79,9 @@ describe('Rule guidance and editing', () => {
         initial.shared.groups = [['containsStrings'], ['text', 'containsStrings'], ['videos']];
         initial.shared.keywords = [['Moon', 'Star']];
         dom = createEditorDom({ initial });
-        const { open, get, check, apply, manager } = dom;
+        const { openDefaults, get, check, apply, manager } = dom;
 
-        open();
+        openDefaults();
         check('Keywords');
         expect(get('.aff-keyword').closest('section').textContent).to.include('share this list');
         expect(get('.aff-phrases').hidden).to.be.true;

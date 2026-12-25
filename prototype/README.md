@@ -6,13 +6,13 @@ This demo uses six sample activities and the same rule evaluator as the feed. **
 
 ## Walkthrough
 
-1. Open **Filters** beside **Recent Activity** on **Anime & manga Social**. **Default** also changes Home. Switch to **Custom · Copy defaults** to keep Home unchanged.
+1. Open **Filters** beside **Recent Activity** on **Anime & manga Social**. Choose **Edit defaults** to see the rules shared with Home. Return to **Feed** and choose **Custom** to edit Social independently.
 2. With **Hide matching** selected, check **No comments**. Three of the six activities would remain. Expand **Matches by rule** and **Why this matched**.
 3. Choose **Add group**, then **Images** and **No likes**. Two remain. Check **Images** as a standalone rule to see the overlap warning. Uncheck it to continue.
 4. Check **Keywords** and follow **Go to field** from Preferences. Enter `opening theme` and toggle **Match case**. Uncheck **Keywords** and try **Clear saved phrases**, then **Undo**.
-5. Apply the draft. Try **Pause** and edit **Signed-out home** from **Preferences**. Leave the Social rules and minimum alone and apply. Social stays paused. Switch feeds to check your changes.
+5. Try **Copy defaults**, then **Undo** to get your Social rules back. Apply the draft and try **Pause**. In **Preferences**, choose **Custom** for **Signed-out home**, then **Edit**. Leave the Social rules and minimum alone and apply. Social stays paused. Switch feeds to check your changes.
 6. In **Preferences**, enter `0` as the minimum. Correct it or try **Reset all** and **Undo**. **Discard changes** or Escape leaves the last applied settings intact.
-7. In **Import & export**, choose **Review sample import**. Edit the filters and select **Back to review**. Check the sample JSON, then **Apply to all feeds** or **Start over**.
+7. In **Import & export**, choose **Review sample import**. Choose **Edit defaults** and select **Back to review**. Check the sample JSON, then **Apply to all feeds** or **Start over**.
 8. Try the **Searching** prompt and use **Stop search** inside the editor. Select **Search limit reached** and try **Continue loading** or **Dismiss**. Compare the light and dark themes at narrow widths.
 
 ## Earlier prototype screenshots

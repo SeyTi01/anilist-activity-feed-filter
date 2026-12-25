@@ -17,6 +17,11 @@ export function createEditorDom({ initial, manager = createManager(initial), ...
         button.click();
     }
 
+    function openDefaults() {
+        open();
+        get('#aff-tab-defaults').click();
+    }
+
     function check(name) {
         const label = all('.aff-dialog label').find(node => node.textContent === name);
 
@@ -40,5 +45,5 @@ export function createEditorDom({ initial, manager = createManager(initial), ...
         dom.dispose();
     }
 
-    return { ...dom, manager, get, all, open, check, change, apply, flush, stop, dispose };
+    return { ...dom, manager, get, all, open, openDefaults, check, change, apply, flush, stop, dispose };
 }
