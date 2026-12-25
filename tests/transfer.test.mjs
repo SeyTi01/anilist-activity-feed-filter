@@ -20,6 +20,24 @@ describe('Importing and backing up preferences', () => {
         expect(readPreferences('// @version 1.8.2\n' + source).settings).to.deep.equal(withGifs.settings);
     });
 
+    it('keeps the original switches and independent drafts when an unversioned copy has a GIF switch', () => {
+        const input = settings({ remove: { images: true, containsStrings: ['word'] } });
+        const { withGifs, separate } = readPreferences(JSON.stringify(input));
+
+        withGifs.settings.shared.keywords[0].push('another');
+        expect(separate.settings.shared.keywords).to.deep.equal([['word']]);
+        expect(withGifs.original).to.deep.equal(input);
+        expect(separate.original).to.deep.equal(input);
+        expect(withGifs.settings.shared.groups).to.deep.equal([['images'], ['gifs'], ['containsStrings']]);
+        expect(separate.settings.shared.groups).to.deep.equal([['images'], ['containsStrings']]);
+    });
+
+    it('skips the GIF question when an unversioned linked rule already tests GIFs', () => {
+        const input = settings({ remove: { images: true }, options: { linkedConditions: ['gifs', 'unliked'] } });
+
+        expect(readPreferences(JSON.stringify(input)).settings.shared.groups).to.deep.equal([['gifs', 'unliked'], ['images']]);
+    });
+
     it('keeps literal keywords and comments distinct from a backup version', () => {
         const input = settings({ remove: { containsStrings: ['schemaVersion', '動画'] } });
         const source = JSON.stringify(input);

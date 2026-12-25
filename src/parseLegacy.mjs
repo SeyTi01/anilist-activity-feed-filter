@@ -103,6 +103,31 @@ function readConfig(source, backup) {
         return true;
     }
 
+    function readEscape() {
+        if (take(/\r\n|[\n\r\u2028\u2029]/y)) {
+            return '';
+        }
+
+        const escaped = source[position++];
+
+        if (escaped === 'x' || escaped === 'u') {
+            const hex = escaped === 'x' ? take(/[\da-f]{2}/iy) : take(/\{[\da-f]+\}|[\da-f]{4}/iy);
+            const point = parseInt(hex.replace(/[{}]/g, ''), 16);
+
+            if (!hex || point > 0x10ffff) {
+                fail('Use a valid escape such as \\x41, \\u0041 or \\u{1F600}.');
+            }
+
+            return String.fromCodePoint(point);
+        }
+
+        if (/[1-9]/.test(escaped) || (escaped === '0' && /\d/.test(source[position]))) {
+            fail('Replace the numeric escape with a Unicode escape.');
+        }
+
+        return escapes[escaped] ?? escaped;
+    }
+
     function readString() {
         const quote = source[position++];
         let value = '';
@@ -118,33 +143,7 @@ function readConfig(source, backup) {
                 fail('Close the quoted string before the line break.');
             }
 
-            if (char !== '\\') {
-                value += char;
-                continue;
-            }
-
-            if (take(/\r\n|[\n\r\u2028\u2029]/y)) {
-                continue;
-            }
-
-            const escaped = source[position++];
-
-            if (escaped === 'x' || escaped === 'u') {
-                const hex = escaped === 'x' ? take(/[\da-f]{2}/iy) : take(/\{[\da-f]+\}|[\da-f]{4}/iy);
-                const point = parseInt(hex.replace(/[{}]/g, ''), 16);
-
-                if (!hex || point > 0x10ffff) {
-                    fail('Use a valid escape such as \\x41, \\u0041 or \\u{1F600}.');
-                }
-
-                value += String.fromCodePoint(point);
-            } else {
-                if (/[1-9]/.test(escaped) || (escaped === '0' && /\d/.test(source[position]))) {
-                    fail('Replace the numeric escape with a Unicode escape.');
-                }
-
-                value += escapes[escaped] ?? escaped;
-            }
+            value += char === '\\' ? readEscape() : char;
         }
 
         fail('Close the quoted string.');
@@ -152,6 +151,20 @@ function readConfig(source, backup) {
 
     function quoted() {
         return source[position] === '"' || source[position] === "'";
+    }
+
+    function readKey(object) {
+        const key = quoted() ? readString() : take(/[a-z_$][\w$]*/iy);
+
+        if (!key || !accept(':')) {
+            fail('Use a plain field name followed by a colon. Remove computed keys, methods and spreads.');
+        }
+
+        if (['__proto__', 'prototype', 'constructor'].includes(key) || Object.hasOwn(object, key)) {
+            fail('Remove the duplicate or unsafe field.');
+        }
+
+        return key;
     }
 
     function readValue(depth) {
@@ -194,15 +207,7 @@ function readConfig(source, backup) {
             if (array) {
                 result.push(readValue(depth + 1));
             } else {
-                const key = quoted() ? readString() : take(/[a-z_$][\w$]*/iy);
-
-                if (!key || !accept(':')) {
-                    fail('Use a plain field name followed by a colon. Remove computed keys, methods and spreads.');
-                }
-
-                if (['__proto__', 'prototype', 'constructor'].includes(key) || Object.hasOwn(result, key)) {
-                    fail('Remove the duplicate or unsafe field.');
-                }
+                const key = readKey(result);
 
                 result[key] = readValue(depth + 1);
             }
