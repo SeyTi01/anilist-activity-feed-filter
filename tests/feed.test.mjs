@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import { convertLegacy, defaultSettings, watchFeed } from '../src/index.mjs';
-import { activities, createEditorDom, createFeedDom, image, scroller, settings, textActivity } from './fixtures/index.mjs';
+import { activities, createEditorDom, createFeedDom, image, loadMore, scroller, settings, textActivity } from './fixtures/index.mjs';
 
 describe('Feed lifecycle', () => {
     it('releases cards, styles, listeners and timers before another configuration starts', async () => {
@@ -41,6 +41,174 @@ describe('Loading the current batch', () => {
     let dom;
 
     afterEach(() => dom.dispose());
+
+    it('waits on an empty native scroller and starts only when a Load More button appears', async () => {
+        dom = createEditorDom({ initial: defaultSettings(), after: '<div class="scroller"></div>' });
+        const { get, window, clicks, clock, flush } = dom;
+        let scrolls = 0;
+
+        window.addEventListener('scroll', () => scrolls++);
+        clock.tick(16000);
+        expect(scrolls).to.equal(0);
+        expect(get('.aff-feed-status').textContent).to.include('Waiting for activities');
+        get('.scroller').innerHTML = loadMore;
+        await flush();
+        clock.tick(200);
+        expect(clicks).to.have.length(1);
+        expect(get('.aff-feed-status')).to.be.null;
+        expect(get('.aff-loading').textContent).to.include('0 of 2 found · total activities');
+        const stop = get('.anilist-feed-cancel');
+
+        expect(stop.textContent).to.equal('Stop search');
+        stop.focus();
+        stop.click();
+        expect(dom.document.activeElement).to.equal(get('.aff-open'));
+        expect(get('.aff-loading')).to.be.null;
+    });
+
+    it('starts on Apply with an empty feed and a usable Load More button', async () => {
+        dom = createEditorDom();
+        const { get, open, apply, clicks, clock } = dom;
+
+        open();
+        await apply();
+        clock.tick(200);
+        expect(clicks).to.have.length(1);
+        expect(get('.anilist-feed-cancel')).to.exist;
+    });
+
+    it('returns keyboard focus to the replacement Filters button when a remount ends a search', async () => {
+        dom = createEditorDom({ initial: defaultSettings(), cards: activities.text });
+        const { get, clock, feed, document, flush } = dom;
+        const previous = get('.aff-open');
+
+        clock.tick(200);
+        get('.anilist-feed-cancel').focus();
+        feed.replaceWith(feed.cloneNode(false));
+        await flush();
+        expect(previous.isConnected).to.be.false;
+        expect(document.activeElement).to.equal(get('.aff-open'));
+        expect(get('.aff-loading')).to.be.null;
+    });
+
+    it('explains a fully filtered last page and offers to edit or reveal its activities', async () => {
+        const initial = defaultSettings();
+
+        initial.shared.groups = [['uncommented']];
+        dom = createEditorDom({ initial, cards: activities.uncommented.repeat(2), after: '' });
+        const { get, clock, visibleCards } = dom;
+
+        clock.tick(200);
+        expect(get('.aff-feed-status').textContent).to.include('All 2 loaded activities hidden').and.to.include('No more results');
+        get('.aff-edit-filters').click();
+        expect(get('dialog')).to.exist;
+        get('.aff-cancel').click();
+        get('.aff-pause-filters').click();
+        expect(visibleCards()).to.have.length(2);
+        expect(get('.aff-feed-status')).to.be.null;
+        expect(get('.aff-pause').textContent).to.equal('Resume');
+    });
+
+    it('distinguishes an exhausted feed below the minimum from an empty feed', async () => {
+        dom = createEditorDom({ initial: defaultSettings(), cards: '<h2 class="section-header"></h2>' + activities.text, after: '' });
+        const { get, clock, flush, stop } = dom;
+
+        clock.tick(200);
+        await flush();
+        expect(get('.aff-feed-status').textContent).to.include('No more results').and.to.include('1 of 2 found');
+        expect(get('.aff-retry, .aff-loading')).to.be.null;
+        stop();
+        expect(get('.aff-feed-status')).to.be.null;
+    });
+
+    it('retries a timeout without counting older activities or losing manual progress and focus', async () => {
+        dom = createEditorDom({ initial: defaultSettings(), cards: activities.text.repeat(2) });
+        const { get, clock, feed, clicks, flush, document } = dom;
+
+        clock.tick(200);
+        get('.load-more').click();
+        feed.insertAdjacentHTML('beforeend', activities.text);
+        await flush();
+        clock.tick(200);
+        expect(clicks).to.have.length(2);
+        get('.anilist-feed-cancel').focus();
+        clock.tick(15000);
+        await flush();
+        expect(get('.aff-loading')).to.be.null;
+        expect(get('.aff-feed-status').textContent).to.include('Loading timed out').and.to.include('1 of 2 found · new activities');
+        expect(feed.lastElementChild).to.equal(get('.aff-feed-status'));
+        expect(feed.nextElementSibling).to.equal(get('.scroller'));
+        expect(clock.countTimers()).to.equal(0);
+        expect(document.activeElement).to.equal(get('.aff-open'));
+        const retry = get('.aff-retry');
+
+        retry.focus();
+        retry.click();
+        expect(clicks).to.have.length(3);
+        expect(get('.aff-feed-status')).to.be.null;
+        expect(document.activeElement).to.equal(get('.anilist-feed-cancel'));
+        expect(get('.aff-loading').textContent).to.include('1 of 2 found · new activities');
+        feed.insertAdjacentHTML('beforeend', activities.text);
+        await flush();
+        clock.tick(200);
+        expect(get('.aff-loading, .aff-feed-status')).to.be.null;
+        expect(document.activeElement).to.equal(get('.aff-open'));
+        retry.click();
+        expect(clicks).to.have.length(3);
+    });
+
+    it('keeps a manual search result near the native scroller without retriggering a search on a headed feed', async () => {
+        const cards = '<h2 class="section-header">Recent activity</h2>' + activities.text.repeat(2) + scroller;
+
+        dom = createEditorDom({ initial: defaultSettings(), cards, after: '' });
+        const { get, all, clock, feed, clicks, flush } = dom;
+        const trigger = get('.scroller');
+
+        clock.tick(200);
+        get('.load-more').click();
+        clock.tick(15000);
+        await flush();
+        expect(trigger.previousElementSibling).to.equal(get('.aff-feed-status'));
+        expect(clock.countTimers()).to.equal(0);
+        get('.aff-retry').click();
+        trigger.insertAdjacentHTML('beforebegin', activities.text);
+        trigger.remove();
+        await flush();
+        clock.tick(200);
+        await flush();
+        expect(feed.lastElementChild).to.equal(get('.aff-feed-status'));
+        expect(get('.aff-feed-status').textContent).to.include('No more results').and.to.include('1 of 2 found · new activities');
+        expect(all('.aff-feed-status, .aff-loading')).to.have.length(1);
+        expect(clock.countTimers()).to.equal(0);
+        expect(clicks).to.have.length(2);
+    });
+
+    it('dismisses the ten-attempt limit without requesting another page when late activities arrive', async () => {
+        const initial = defaultSettings();
+
+        initial.shared.groups = [['uncommented']];
+        dom = createEditorDom({ initial, cards: activities.uncommented });
+        const { get, clock, clicks, feed, flush, document } = dom;
+
+        for (let page = 0; page < 10; page++) {
+            clock.tick(200);
+            feed.insertAdjacentHTML('beforeend', activities.uncommented);
+            await flush();
+        }
+
+        clock.tick(200);
+        const dismiss = get('.aff-dismiss-search');
+
+        dismiss.focus();
+        dismiss.click();
+        expect(document.activeElement).to.equal(get('.aff-open'));
+        feed.insertAdjacentHTML('beforeend', activities.uncommented);
+        await flush();
+        clock.tick(200);
+        expect(clicks).to.have.length(10);
+        expect(get('.aff-loading')).to.be.null;
+        expect(get('.aff-feed-status').textContent).to.include('All 12 loaded activities hidden');
+    });
 
     it('offers to scroll to the offscreen native scroller without moving the reader automatically', async () => {
         dom = createEditorDom({ initial: defaultSettings(), cards: activities.text + scroller, after: '' });
@@ -188,6 +356,34 @@ describe('Loading the current batch', () => {
 
         return card;
     }
+
+    it('reports the end of a timed-out batch only after a new activity arrives and pagination ends', async () => {
+        dom = createEditorDom({ initial: defaultSettings() });
+        const { get, feed, clock, clicks, flush } = dom;
+        const trigger = get('.scroller');
+
+        feed.append(discussion(1), discussion(2));
+        await flush();
+        clock.tick(200);
+        get('.load-more').click();
+        clock.tick(15000);
+        feed.firstElementChild.replaceWith(discussion(1));
+        trigger.remove();
+        await flush();
+        expect(get('.aff-feed-status').textContent).to.include('Loading timed out');
+        expect(get('.aff-retry')).to.be.null;
+        feed.after(trigger);
+        feed.append(discussion(3));
+        await flush();
+        expect(get('.aff-retry')).to.exist;
+        expect(get('.aff-feed-status').textContent).to.include('1 of 2 found · new activities');
+        trigger.remove();
+        await flush();
+        expect(get('.aff-feed-status').textContent).to.include('No more results').and.to.include('1 of 2 found · new activities');
+        expect(get('.aff-retry, .aff-loading')).to.be.null;
+        expect(clock.countTimers()).to.equal(0);
+        expect(clicks).to.have.length(1);
+    });
 
     it('does not count a redraw of a seen ID as a page response or postpone the no-card timeout', async () => {
         dom = createEditorDom({ initial: defaultSettings() });

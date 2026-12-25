@@ -175,16 +175,6 @@ main h2 {
     content: '0';
 }
 
-.demo-review:not(:empty) {
-    background: var(--aff-tint);
-    padding: 16px;
-    border-radius: 8px;
-}
-
-.demo-review {
-    margin: 16px 0;
-}
-
 .aff-dialog textarea {
     display: block;
     width: 100%;

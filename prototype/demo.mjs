@@ -1,9 +1,10 @@
 import { createRuleFilter } from '../src/filter.mjs';
-import { defaultSettings, effectiveRules } from '../src/settings.mjs';
+import { defaultSettings, effectiveRules, feedSettingsChanged } from '../src/settings.mjs';
 import { listActivity, textActivity, youtube } from '../tests/fixtures/activities.mjs';
 import { createFilterControls, elements } from '../src/editor/controls.mjs';
 import { openEditor } from '../src/editor/editor.mjs';
 import { ruleSummary } from '../src/editor/rules.mjs';
+import { renderTransfer } from '../src/editor/transfer.mjs';
 import { createLoadingPrompt } from '../src/ui.mjs';
 
 const route = document.querySelector('#demo-feed');
@@ -11,21 +12,28 @@ const feed = document.querySelector('.activity-feed');
 const prompt = document.querySelector('#demo-prompt');
 const empty = document.querySelector('#demo-empty');
 const dark = document.querySelector('#demo-dark');
-const loading = createLoadingPrompt(document, () => {
-    prompt.value = 'none';
-    updatePrompt();
+const loading = createLoadingPrompt(document, {
+    onStop: stopSearch,
+    onChange: () => editor?.refresh(),
 });
 
 const controls = createFilterControls(document, {
     onOpen: open,
     onPause() {
         paused = !paused;
+        stopSearch();
         update();
     },
 });
 
 let applied = defaultSettings();
 let paused = false;
+let editor;
+
+function stopSearch() {
+    prompt.value = 'none';
+    loading.hide();
+}
 
 function getCards() {
     return feed.querySelectorAll('.activity-entry');
@@ -69,32 +77,31 @@ function update() {
     document.querySelector('#demo-summary').textContent = paused ? 'Paused until you resume or switch feeds.' : ruleSummary(rules);
 }
 
-function sampleTransfer({ container, getDraft, replaceDraft, showPage }) {
+function sampleTransfer(options) {
+    const { container, getDraft, replaceDraft, review, openReview } = options;
     const { element, button } = elements(document);
-    const review = element('div', 'demo-review');
-    const before = getDraft();
-    const sample = defaultSettings();
 
-    sample.shared.groups = [['images', 'unliked'], ['containsStrings']];
-    sample.shared.keywords = [['opening theme']];
-    sample.shared.caseSensitive = true;
-    sample.targetLoadCount = 4;
-    sample.feeds.profile.mode = 'default';
+    if (review) {
+        renderTransfer(options, applied);
+    } else {
+        container.append(
+            element('h3', '', 'Import 1.x settings'),
+            element('p', '', 'Try a sample 1.8.5 backup.'),
+            button('Review sample import', () => {
+                const sample = defaultSettings();
+
+                sample.shared.groups = [['images', 'unliked'], ['containsStrings']];
+                sample.shared.keywords = [['opening theme']];
+                sample.shared.caseSensitive = true;
+                sample.targetLoadCount = 4;
+                sample.feeds.profile.mode = 'default';
+                replaceDraft(sample, { label: 'sample import', warnings: [] });
+                openReview();
+            }, 'aff-primary'),
+        );
+    }
+
     container.append(
-        element('h3', '', 'Import 1.x settings'),
-        element('p', '', 'Try a sample 1.8.5 backup.'),
-        button('Review sample import', () => {
-            replaceDraft(sample);
-            review.replaceChildren(
-                element('h3', '', 'Review before applying'),
-                element('p', '', `Current draft · ${ruleSummary(effectiveRules(before, route.value))}`),
-                element('p', '', 'Sample · Hide images with no likes or posts containing “opening theme” with matching case.'),
-                element('p', '', 'Home, Anime & manga Social and User profiles use Default. Signed-out home is disabled. The minimum is 4.'),
-                element('p', '', 'Images and No likes were linked in 1.8.5, so neither is a standalone rule.'),
-                button('Edit imported rules', () => showPage('filters'), 'aff-link'),
-            );
-        }, 'aff-primary'),
-        review,
         element('section', '', element('h3', '', 'Export preferences'), element('p', '', 'Preview the data a backup would contain.'), button('Show sample JSON', () => {
             const output = element('textarea', '');
 
@@ -110,15 +117,21 @@ function sampleTransfer({ container, getDraft, replaceDraft, showPage }) {
 }
 
 function open() {
-    openEditor({
+    editor = openEditor({
         document,
         settings: applied,
         feedName: route.value,
         getCards,
         canLoadMore: () => true,
+        isPaused: () => paused,
+        isSearching: loading.isSearching,
+        stopSearch,
+        onClose() {
+            editor = null;
+        },
         onApply(value) {
+            paused = paused && !feedSettingsChanged(applied, value, route.value);
             applied = value;
-            paused = false;
             update();
             updatePrompt();
         },
@@ -138,7 +151,7 @@ function updatePrompt() {
         updatePrompt();
     };
 
-    loading.show(0, applied.targetLoadCount, prompt.value === 'limit' ? resume : null);
+    loading.show({ visible: 0, target: applied.targetLoadCount, newOnly: true }, prompt.value === 'limit' ? resume : null);
 }
 
 document.querySelector('.section-header').append(controls.element);

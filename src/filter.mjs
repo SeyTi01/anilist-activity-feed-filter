@@ -17,7 +17,25 @@ function contentText(node) {
     return separate ? ` ${text} ` : text;
 }
 
-function keywordFilter(keywords, caseSensitive) {
+function activityContent(node) {
+    // Opening a discussion must not change the original post's match.
+    return node.querySelector(':scope > .wrap') ?? node;
+}
+
+function activityText(content) {
+    const body = content.querySelector('.status, .markdown') ?? content.querySelector('.activity-markdown');
+
+    return body ? contentText(body).trim() : '';
+}
+
+export function activityExcerpt(card) {
+    const text = activityText(activityContent(card)).replace(/\s+/g, ' ');
+    const start = /^.{0,60}/u.exec(text)[0];
+
+    return start.length < text.length ? start + '…' : start;
+}
+
+function keywordSearch(keywords, caseSensitive) {
     function normalize(value) {
         const text = value.normalize('NFC').replace(/\s+/g, ' ');
 
@@ -27,33 +45,51 @@ function keywordFilter(keywords, caseSensitive) {
     const groups = keywords.map(group => group.map(normalize));
 
     return (node) => {
-        const body = node.querySelector('.status, .markdown') ?? node.querySelector('.activity-markdown');
-        const text = body ? normalize(contentText(body)).trim() : '';
+        const text = normalize(activityText(node));
 
-        return groups.some(group => group.every(keyword => text.includes(keyword)));
+        return groups.findIndex(group => group.every(keyword => text.includes(keyword)));
     };
 }
 
-export function createRuleFilter(rules) {
+export function createRuleMatcher(rules, detailed = false) {
     if (!rules?.groups.length || hasActiveBlankKeyword(rules)) {
-        return () => false;
+        return () => ({ hidden: false, matched: false });
     }
 
     const { groups, keywords, caseSensitive, mode } = rules;
+    const findPhrase = keywordSearch(keywords, caseSensitive);
     const checks = {
         ...booleanConditions,
-        containsStrings: keywordFilter(keywords, caseSensitive),
         always: () => true,
         never: () => false,
     };
 
     return (node) => {
         const cardResults = Object.create(null);
-        // Opening a discussion must not change the original post's match.
-        const content = node.querySelector(':scope > .wrap') ?? node;
-        const matches = name => cardResults[name] ??= checks[name](content, node);
-        const matchesAnyGroup = groups.some(group => group.every(matches));
+        const content = activityContent(node);
+        let phrase;
 
-        return mode === 'only' ? !matchesAnyGroup : matchesAnyGroup;
+        function matches(name) {
+            if (name === 'containsStrings') {
+                phrase ??= findPhrase(content);
+
+                return phrase >= 0;
+            }
+
+            return cardResults[name] ??= checks[name](content, node);
+        }
+
+        // The live feed stops at the first match. Only an expanded preview needs all hits.
+        const test = group => group.every(matches);
+        const groupMatches = detailed ? groups.map(test) : null;
+        const matched = groupMatches ? groupMatches.some(Boolean) : groups.some(test);
+
+        return { hidden: mode === 'only' ? !matched : matched, matched, groupMatches, phrase };
     };
+}
+
+export function createRuleFilter(rules) {
+    const match = createRuleMatcher(rules);
+
+    return node => match(node).hidden;
 }

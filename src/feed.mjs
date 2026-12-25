@@ -2,8 +2,8 @@ import { createFilterControls } from './editor/controls.mjs';
 import { createRuleFilter } from './filter.mjs';
 import { FeedLoader, findLoadTrigger } from './loader.mjs';
 import { currentFeed } from './routes.mjs';
-import { ACTIVITY, FILTERED } from './selectors.mjs';
-import { activeRules } from './settings.mjs';
+import { ACTIVITY, FILTERED, LOAD_MORE } from './selectors.mjs';
+import { activeRules, shouldRestartFeed } from './settings.mjs';
 import styles from './styles.css';
 import { addStyles, createLoadingPrompt } from './ui.mjs';
 
@@ -34,7 +34,7 @@ function changedCards(feed, records) {
 
         const element = target.nodeType === target.ELEMENT_NODE ? target : target.parentElement;
 
-        if (element.closest('.reply-wrap, .aff-controls')) {
+        if (element.closest('.reply-wrap, .aff-controls, .aff-feed-status')) {
             continue;
         }
 
@@ -42,7 +42,7 @@ function changedCards(feed, records) {
 
         if (card && inFeed(feed, card)) {
             entries.add(card);
-        } else if (removedNodes.length) {
+        } else if (Array.from(removedNodes).some(node => node.nodeType === node.ELEMENT_NODE && !node.matches('.aff-feed-status'))) {
             // A removed wrapper may already be empty by the time the observer runs.
             removed = true;
         }
@@ -68,7 +68,7 @@ function changedCards(feed, records) {
     return { entries, removed };
 }
 
-export function watchFeed(window, settings, { onOpen, onChange, onLeave, onResume, banner } = {}) {
+export function watchFeed(window, settings, { onOpen, onChange, onLeave, onResume, banner, getSetupState } = {}) {
     const { document } = window;
     let shouldHide;
     let path;
@@ -81,7 +81,8 @@ export function watchFeed(window, settings, { onOpen, onChange, onLeave, onResum
     let paused = false;
     const isCurrent = () => path === window.location.pathname && feed?.isConnected;
     const stopLoading = () => loader?.stop();
-    const prompt = createLoadingPrompt(document, stopLoading);
+    const stopSearch = () => loader?.stop('cancelled');
+    const prompt = createLoadingPrompt(document, { onStop: stopSearch, onPause: togglePause, onOpen, onChange });
     const viewObserver = new window.MutationObserver(watchView);
 
     function watchView() {
@@ -134,7 +135,23 @@ export function watchFeed(window, settings, { onOpen, onChange, onLeave, onResum
         }
     }
 
-    function configure() {
+    function refreshControls() {
+        if (controls) {
+            controls.update({ rules: settings && activeRules(settings, currentFeed(path)), paused });
+        }
+    }
+
+    function togglePause() {
+        paused = !paused;
+
+        if (!paused && onResume) {
+            settings = onResume();
+        }
+
+        configure();
+    }
+
+    function configure(previousTrigger) {
         stopFiltering();
 
         if (!feed) {
@@ -143,6 +160,12 @@ export function watchFeed(window, settings, { onOpen, onChange, onLeave, onResum
 
         const rules = settings && activeRules(settings, currentFeed(path));
 
+        feed.querySelector(':scope > .aff-feed-status')?.remove();
+
+        if (feed.previousElementSibling?.matches('.aff-feed-status')) {
+            feed.previousElementSibling.remove();
+        }
+
         controls?.update({ rules, paused });
         controls?.mount(feed);
         watchView();
@@ -150,7 +173,7 @@ export function watchFeed(window, settings, { onOpen, onChange, onLeave, onResum
         if (rules && !paused) {
             shouldHide = createRuleFilter(rules);
             style = addStyles(document, styles);
-            loader = new FeedLoader(feed, settings.targetLoadCount, prompt, isCurrent);
+            loader = new FeedLoader(feed, settings.targetLoadCount, prompt, isCurrent, previousTrigger);
             filter(cards());
         }
     }
@@ -175,6 +198,9 @@ export function watchFeed(window, settings, { onOpen, onChange, onLeave, onResum
         const next = currentFeed(nextPath) ? document.querySelector('.activity-feed') : null;
 
         if (path !== nextPath || feed !== next) {
+            const previousTrigger = path === nextPath && loader?.trigger;
+            const restoreFocus = path === nextPath && document.activeElement?.closest('.aff-loading, .aff-feed-status');
+
             if (feed || (path && path !== nextPath)) {
                 releaseFeed(path !== nextPath);
             }
@@ -186,19 +212,17 @@ export function watchFeed(window, settings, { onOpen, onChange, onLeave, onResum
                 controls = createFilterControls(document, {
                     onOpen,
                     banner,
-                    onPause() {
-                        paused = !paused;
-
-                        if (!paused && onResume) {
-                            settings = onResume();
-                        }
-
-                        configure();
-                    },
+                    getSetupState,
+                    onPause: togglePause,
                 });
             }
 
-            configure();
+            configure(previousTrigger);
+
+            if (restoreFocus) {
+                controls?.element.querySelector('.aff-open')?.focus({ preventScroll: true });
+            }
+
             onChange?.();
 
             return;
@@ -265,11 +289,27 @@ export function watchFeed(window, settings, { onOpen, onChange, onLeave, onResum
 
     return {
         cards,
-        canLoadMore: () => !!feed && !!findLoadTrigger(feed),
+        canLoadMore(hasCards = !!cards().length) {
+            const trigger = feed && findLoadTrigger(feed);
+
+            return !!trigger && (hasCards || trigger.matches(LOAD_MORE));
+        },
+        isPaused: () => paused,
+        isSearching: prompt.isSearching,
+        stopSearch,
+        refreshControls,
         apply(verified) {
+            const restart = shouldRestartFeed(settings, verified, currentFeed(path), { paused, searching: prompt.isSearching() });
+
             settings = verified;
-            paused = false;
-            configure();
+
+            if (restart) {
+                paused = false;
+                configure();
+            } else {
+                refreshControls();
+                controls?.mount(feed);
+            }
         },
         dispose() {
             observer.disconnect();

@@ -1,6 +1,7 @@
 .aff-dialog,
 .aff-controls,
 .aff-loading,
+.aff-feed-status,
 .aff-banner {
     --aff-panel: rgb(var(--color-foreground, 250, 250, 250));
     --aff-tint: rgb(var(--color-background, 237, 241, 245));
@@ -16,13 +17,13 @@
     text-align: left;
 }
 
-.site-theme-dark :is(.aff-dialog, .aff-controls, .aff-loading, .aff-banner) {
+.site-theme-dark :is(.aff-dialog, .aff-controls, .aff-loading, .aff-feed-status, .aff-banner) {
     --aff-link: #7cd0ff;
     --aff-error: #ff93a8;
     color-scheme: dark;
 }
 
-:is(.aff-dialog, .aff-controls, .aff-loading, .aff-banner) *,
+:is(.aff-dialog, .aff-controls, .aff-loading, .aff-feed-status, .aff-banner) *,
 .aff-dialog,
 .aff-banner {
     box-sizing: border-box;
@@ -32,7 +33,7 @@
     display: none !important;
 }
 
-:is(.aff-dialog, .aff-controls, .aff-loading, .aff-banner) button,
+:is(.aff-dialog, .aff-controls, .aff-loading, .aff-feed-status, .aff-banner) button,
 .aff-dialog :is(input, select, textarea) {
     margin: 0;
     border-radius: 6px;
@@ -41,7 +42,7 @@
     line-height: 1.3;
 }
 
-:is(.aff-dialog, .aff-controls, .aff-loading, .aff-banner) button {
+:is(.aff-dialog, .aff-controls, .aff-loading, .aff-feed-status, .aff-banner) button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -53,12 +54,12 @@
     cursor: pointer;
 }
 
-:is(.aff-dialog, .aff-controls, .aff-loading, .aff-banner) button:hover {
+:is(.aff-dialog, .aff-controls, .aff-loading, .aff-feed-status, .aff-banner) button:hover {
     color: var(--aff-link);
     background-color: var(--aff-selected);
 }
 
-:is(.aff-dialog, .aff-controls, .aff-loading, .aff-banner) :focus-visible {
+:is(.aff-dialog, .aff-controls, .aff-loading, .aff-feed-status, .aff-banner) :focus-visible {
     outline: 2px solid var(--aff-link);
     outline-offset: 2px;
 }
@@ -99,6 +100,19 @@
 .aff-active .aff-state {
     background: var(--aff-selected);
     color: var(--aff-link);
+}
+
+.aff-controls.aff-attention .aff-state {
+    color: var(--aff-error);
+}
+
+.aff-controls .aff-announcement {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }
 
 .aff-banner,
@@ -144,6 +158,8 @@ html:has(.aff-dialog[open]) {
 
 .aff-dialog {
     --aff-inset: 24px;
+    --aff-section-gap: 16px;
+    --aff-link-inset: 8px;
     position: fixed;
     inset: 0;
     margin: auto;
@@ -178,7 +194,8 @@ html:has(.aff-dialog[open]) {
 .aff-dialog header,
 .aff-dialog footer,
 .aff-dialog .aff-tabs,
-.aff-dialog .aff-notice {
+.aff-dialog .aff-notice,
+.aff-dialog .aff-reviewing {
     flex: none;
     padding-inline: var(--aff-inset);
 }
@@ -190,6 +207,10 @@ html:has(.aff-dialog[open]) {
 .aff-dialog .aff-group,
 .aff-dialog .aff-term,
 .aff-dialog .aff-tabs,
+.aff-dialog .aff-reset-row,
+.aff-dialog .aff-phrases,
+.aff-dialog .aff-reviewing,
+.aff-dialog .aff-undo-bar,
 .aff-dialog .aff-check {
     display: flex;
     align-items: center;
@@ -200,7 +221,18 @@ html:has(.aff-dialog[open]) {
     padding-block: 20px 12px;
 }
 
+.aff-dialog .aff-title {
+    flex: 1;
+}
+
+.aff-dialog .aff-stop-search {
+    color: var(--aff-link);
+    background: var(--aff-selected);
+    font-size: 13px;
+}
+
 .aff-dialog header svg {
+    flex: none;
     width: 40px;
     height: 40px;
     padding: 8px;
@@ -222,6 +254,8 @@ html:has(.aff-dialog[open]) {
 }
 
 .aff-dialog .aff-hint,
+.aff-dialog .aff-changes,
+.aff-dialog .aff-undo-bar,
 .aff-dialog .aff-scope,
 .aff-dialog p,
 .aff-dialog .aff-summary,
@@ -235,6 +269,7 @@ html:has(.aff-dialog[open]) {
 }
 
 .aff-dialog .aff-tabs {
+    align-items: stretch;
     gap: 24px;
     border-bottom: 1px solid var(--aff-line);
 }
@@ -268,21 +303,79 @@ html:has(.aff-dialog[open]) {
     margin-left: auto;
 }
 
+.aff-dialog .aff-reviewing {
+    justify-content: space-between;
+    padding-block: 4px;
+    background: var(--aff-selected);
+    color: var(--aff-link);
+    min-height: 36px;
+    font-size: 13px;
+}
+
+.aff-dialog .aff-reviewing button {
+    flex: none;
+}
+
+.aff-dialog .aff-workspace {
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    min-height: 0;
+}
+
+/* Let a scrollbar use the outer gutter without shifting rows away from the footer. */
+.aff-dialog .aff-workspace,
+.aff-dialog footer {
+    container-type: inline-size;
+}
+
+.aff-dialog .aff-body > * {
+    max-width: calc(100cqi - 2 * var(--aff-inset));
+}
+
+.aff-dialog .aff-results > * {
+    max-width: 100cqi;
+}
+
 .aff-dialog .aff-body {
     min-height: 0;
-    padding: 16px var(--aff-inset);
-    overflow-y: auto;
+    padding-block: var(--aff-section-gap);
     scroll-padding: 14px;
 }
 
-.aff-dialog section + section {
-    margin-top: 16px;
+.aff-dialog .aff-body,
+.aff-dialog .aff-results {
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding-inline: var(--aff-inset) 6px;
+}
+
+/* Reserve space for results on the workspace so the controls can center in the remaining area. */
+.aff-dialog:has(.aff-breakdown:not([hidden])) .aff-workspace {
+    min-height: 144px;
+}
+
+.aff-dialog:has(.aff-breakdown:not([hidden])) .aff-body:has(.aff-disabled) {
+    align-content: safe center;
+    padding-block: 4px;
+}
+
+.aff-dialog:has(.aff-breakdown[open]) .aff-body {
+    max-height: calc(100% - var(--aff-results-height, 0px));
+}
+
+.aff-dialog section + section,
+.aff-dialog .aff-reset-row {
+    margin-top: var(--aff-section-gap);
     border-top: 1px solid var(--aff-line);
-    padding-top: 12px;
+    padding-top: var(--aff-section-gap);
+}
+
+.aff-dialog section > p:last-child {
+    margin-bottom: 0;
 }
 
 .aff-dialog details {
-    margin-block: 14px;
+    margin-block: var(--aff-section-gap) 0;
 }
 
 .aff-dialog summary {
@@ -338,17 +431,80 @@ html:has(.aff-dialog[open]) {
     min-height: 32px;
 }
 
-.aff-dialog label.aff-row {
-    margin-block: 8px;
-    font-weight: 500;
+.aff-dialog .aff-scope:not(:only-child) {
+    margin-bottom: var(--aff-section-gap);
 }
 
 .aff-dialog .aff-scope {
-    margin-bottom: 16px;
+    flex-wrap: wrap;
+    row-gap: var(--aff-section-gap);
 }
 
-.aff-dialog .aff-scope select {
+.aff-dialog .aff-shared {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 10px;
+    flex-basis: 100%;
+    padding: 16px;
+    border-radius: 8px;
+    background: var(--aff-tint);
+}
+
+.aff-dialog .aff-shared h3 {
+    color: var(--aff-ink);
+}
+
+.aff-dialog .aff-edit-defaults {
+    grid-column: 2;
+    grid-row: 1 / 3;
+}
+
+.aff-dialog .aff-scope :is(select, button) {
     flex: none;
+}
+
+.aff-dialog .aff-scope span {
+    flex: 1;
+}
+
+.aff-dialog .aff-scope .aff-edit-defaults,
+.aff-dialog .aff-feed-actions .aff-edit-feed {
+    padding-inline: 12px;
+    background: var(--aff-selected);
+}
+
+.aff-dialog .aff-feed-mode,
+.aff-dialog input[type="number"] {
+    width: 126px;
+}
+
+.aff-dialog .aff-feed-row,
+.aff-dialog label.aff-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 180px;
+    align-items: center;
+    gap: 12px;
+    margin-block: 8px;
+}
+
+.aff-dialog .aff-feed-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+}
+
+.aff-dialog label.aff-row,
+.aff-dialog .aff-feed-row > span {
+    font-weight: 500;
+}
+
+.aff-dialog label.aff-row {
+    margin-top: 0;
+}
+
+.aff-dialog .aff-phrases {
+    margin-block: 8px 0;
 }
 
 .aff-dialog .aff-mode {
@@ -356,7 +512,7 @@ html:has(.aff-dialog[open]) {
     grid-template-columns: repeat(2, 1fr);
     gap: 3px;
     padding: 4px;
-    margin-bottom: 16px;
+    margin-bottom: var(--aff-section-gap);
     border-radius: 8px;
     background: var(--aff-tint);
 }
@@ -368,6 +524,7 @@ html:has(.aff-dialog[open]) {
     gap: 8px;
     border-radius: 5px;
     padding: 8px 5px;
+    text-align: center;
     font-weight: 500;
     cursor: pointer;
 }
@@ -411,14 +568,33 @@ html:has(.aff-dialog[open]) {
     cursor: pointer;
 }
 
+.aff-dialog select,
 .aff-dialog input[type="number"] {
-    width: 90px;
+    height: 36px;
+}
+
+.aff-dialog input[type="number"] {
+    padding-inline-start: 12px;
+    font-weight: 400;
 }
 
 .aff-dialog .aff-link {
     color: var(--aff-link);
-    padding: 7px;
+    padding: 7px var(--aff-link-inset);
     font-size: 13px;
+}
+
+/* Align link text with the content edges while keeping the full hit area. */
+.aff-dialog section > .aff-restore,
+.aff-dialog :is(.aff-reset, .aff-clear-phrases) {
+    flex: none;
+    margin-inline-start: calc(-1 * var(--aff-link-inset));
+}
+
+.aff-dialog .aff-row > .aff-link,
+.aff-dialog .aff-reviewing > .aff-link,
+.aff-dialog :is(.aff-copy-defaults, .aff-go-field, .aff-undo-draft, .aff-dismiss) {
+    margin-inline-end: calc(-1 * var(--aff-link-inset));
 }
 
 .aff-dialog .aff-remove {
@@ -484,13 +660,137 @@ html:has(.aff-dialog[open]) {
 }
 
 .aff-dialog footer {
+    position: relative;
     border-top: 1px solid var(--aff-line);
-    padding-block: 16px;
+    padding-block: var(--aff-section-gap);
 }
 
 .aff-dialog .aff-preview {
     display: grid;
-    gap: 3px;
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 3px 8px;
+}
+
+.aff-dialog .aff-summary {
+    grid-column: 1 / -1;
+}
+
+.aff-dialog .aff-breakdown,
+.aff-dialog .aff-breakdown details {
+    margin-block: 0;
+    font-size: 13px;
+}
+
+.aff-dialog .aff-breakdown,
+.aff-dialog .aff-go-field {
+    grid-area: 1 / 2;
+}
+
+.aff-dialog .aff-breakdown summary {
+    margin: 0;
+    font-weight: 500;
+}
+
+.aff-dialog .aff-breakdown > summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.aff-dialog .aff-breakdown > summary::-webkit-details-marker {
+    display: none;
+}
+
+.aff-dialog .aff-breakdown > summary::before {
+    content: "";
+    border-block: 4px solid transparent;
+    border-left: 7px solid currentColor;
+}
+
+.aff-dialog .aff-breakdown[open] > summary::before {
+    transform: rotate(-90deg);
+}
+
+.aff-dialog .aff-breakdown:not([open]) .aff-results {
+    display: none;
+}
+
+.aff-dialog .aff-results {
+    position: absolute;
+    inset-inline: 0;
+    bottom: calc(100% + 1px);
+    /* Fit a single rule count, its total and the disclosure even on a short Feed panel. */
+    max-height: min(45dvh, max(96px, var(--aff-results-limit, 100%)));
+    padding-block: 6px;
+    border-top: 1px solid var(--aff-line);
+    background: var(--aff-panel);
+    scroll-padding: 10px;
+}
+
+.aff-dialog .aff-rule-counts,
+.aff-dialog .aff-hits {
+    margin: 0 0 6px;
+    padding: 6px 12px;
+    list-style: none;
+    background: var(--aff-tint);
+    border-radius: 6px;
+}
+
+.aff-dialog .aff-hits {
+    margin-top: 6px;
+}
+
+.aff-dialog .aff-rule-counts li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+.aff-dialog .aff-rule-counts strong {
+    flex: none;
+}
+
+.aff-dialog .aff-hits li + li {
+    padding-top: 6px;
+    margin-top: 6px;
+    border-top: 1px solid var(--aff-line);
+}
+
+.aff-dialog .aff-breakdown .aff-reasons {
+    margin-top: 8px;
+}
+
+.aff-dialog .aff-hit-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    justify-items: start;
+    gap: 8px;
+}
+
+.aff-dialog .aff-hit-controls button:first-child {
+    justify-self: end;
+}
+
+.aff-dialog .aff-changes:not(:empty) {
+    display: block;
+    margin-top: 4px;
+    font-weight: 500;
+}
+
+.aff-dialog .aff-undo-bar {
+    background: var(--aff-selected);
+    margin-top: 8px;
+    border-radius: 6px;
+    padding: 4px 12px;
+    justify-content: space-between;
+}
+
+.aff-dialog .aff-undo-draft {
+    flex: none;
 }
 
 .aff-dialog .aff-count {
@@ -499,17 +799,19 @@ html:has(.aff-dialog[open]) {
 }
 
 .aff-dialog .aff-error,
-.aff-dialog .aff-conflict {
+.aff-dialog .aff-conflict,
+.aff-dialog .aff-preview:has(.aff-go-field:not([hidden])) .aff-count {
     color: var(--aff-error);
     font-weight: 500;
 }
 
-.aff-dialog .aff-actions {
-    margin-top: 14px;
+.aff-dialog [aria-invalid="true"] {
+    border-color: var(--aff-error);
 }
 
-.aff-dialog .aff-error:empty + .aff-preview[hidden] + .aff-actions {
-    margin-top: 0;
+.aff-dialog .aff-actions {
+    margin-top: 12px;
+    flex-wrap: wrap;
 }
 
 .aff-dialog .aff-cancel {
@@ -518,14 +820,14 @@ html:has(.aff-dialog[open]) {
 }
 
 .aff-dialog .aff-primary,
-.aff-loading.anilist-feed-limit button {
+.aff-loading.anilist-feed-limit button:first-of-type {
     min-width: 96px;
     background: var(--aff-blue);
     color: #0b1622;
 }
 
 .aff-dialog .aff-primary:hover,
-.aff-loading.anilist-feed-limit button:hover {
+.aff-loading.anilist-feed-limit button:first-of-type:hover {
     color: #0b1622;
     background: #75ceff;
 }
@@ -536,8 +838,16 @@ html:has(.aff-dialog[open]) {
 }
 
 @media (max-width: 560px) {
+    /* AniList's Social grid can be wider than the viewport on small phones. */
+    .section-header:has(> .aff-controls),
+    .aff-feed-status,
+    .aff-banner {
+        max-width: calc(100vw - 40px);
+    }
+
     .aff-dialog {
         --aff-inset: 16px;
+        --aff-link-inset: 6px;
         width: calc(100vw - 20px);
         max-height: calc(100dvh - 20px);
     }
@@ -548,8 +858,100 @@ html:has(.aff-dialog[open]) {
         font-size: 13px;
     }
 
+    .aff-dialog .aff-scope {
+        justify-content: space-between;
+    }
+
+    .aff-dialog .aff-scope:has(.aff-copy-defaults),
+    .aff-dialog .aff-disabled {
+        row-gap: 8px;
+    }
+
+    .aff-dialog .aff-disabled select {
+        width: 100%;
+    }
+
+    .aff-dialog .aff-scope:has(.aff-copy-defaults) span {
+        order: 1;
+        flex-basis: 100%;
+    }
+
+    .aff-dialog .aff-shared {
+        padding: 12px;
+    }
+
+    .aff-dialog .aff-shared h3 {
+        font-size: 14px;
+    }
+
+    .aff-dialog .aff-edit-defaults {
+        grid-row: 1;
+    }
+
+    .aff-dialog .aff-shared > div {
+        grid-column: 1 / -1;
+    }
+
     .aff-dialog .aff-choices {
         grid-template-columns: repeat(2, 1fr);
+    }
+
+    .aff-dialog .aff-feed-row,
+    .aff-dialog label.aff-row {
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 4px;
+        font-size: 13px;
+    }
+
+    .aff-dialog .aff-feed-actions {
+        grid-column: 1 / -1;
+    }
+
+    .aff-dialog .aff-row > .aff-link,
+    .aff-dialog .aff-copy-defaults {
+        outline-offset: -2px;
+    }
+
+    .aff-dialog .aff-feed-row + .aff-feed-row {
+        border-top: 1px solid var(--aff-line);
+        padding-top: 8px;
+    }
+
+    .aff-dialog .aff-feed-mode,
+    .aff-dialog input[type="number"] {
+        width: 104px;
+    }
+
+    .aff-dialog .aff-preview {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .aff-dialog .aff-breakdown,
+    .aff-dialog .aff-go-field {
+        grid-area: auto;
+        justify-self: start;
+    }
+
+    .aff-dialog .aff-breakdown summary {
+        padding-block: 4px;
+    }
+
+    .aff-dialog .aff-go-field {
+        margin-inline: calc(-1 * var(--aff-link-inset)) 0;
+    }
+
+    .aff-dialog .aff-actions {
+        justify-content: flex-end;
+        gap: 4px;
+    }
+
+    .aff-dialog header:has(.aff-stop-search:not([hidden])) {
+        flex-wrap: wrap;
+    }
+
+    .aff-dialog .aff-stop-search {
+        order: 1;
+        flex-basis: 100%;
     }
 
     .aff-banner strong {
@@ -570,10 +972,6 @@ html:has(.aff-dialog[open]) {
         gap: 5px;
     }
 
-    .aff-dialog .aff-actions {
-        gap: 4px;
-    }
-
     .aff-dialog .aff-actions button {
         padding-inline: 8px;
     }
@@ -592,13 +990,32 @@ html:has(.aff-dialog[open]) {
     }
 }
 
-@media (max-width: 360px) {
-    .aff-dialog .aff-actions {
-        flex-wrap: wrap;
+@media (max-width: 420px) {
+    .aff-dialog :is(.aff-phrases, .aff-reset-row) {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0;
     }
 
-    .aff-dialog .aff-actions .aff-primary {
-        flex-basis: 100%;
+    .aff-dialog :is(.aff-reset, .aff-clear-phrases) {
+        margin-top: -8px;
+    }
+}
+
+@media (max-width: 360px) {
+    .aff-dialog .aff-tabs {
+        font-size: 12px;
+        gap: 4px;
+    }
+
+    .aff-dialog .aff-actions button {
+        font-size: 13px;
+    }
+}
+
+@media (max-height: 740px) {
+    .aff-dialog {
+        --aff-section-gap: 12px;
     }
 }
 

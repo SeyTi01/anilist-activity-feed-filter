@@ -23,7 +23,7 @@ export function ruleSummary(rules) {
     }
 
     if (!rules.groups.length) {
-        return 'No rules selected. Both modes show all activities.';
+        return 'No rules selected. All activities stay visible.';
     }
 
     const mode = rules.mode === 'only' ? 'Only show' : 'Hide';
@@ -36,12 +36,53 @@ export function ruleSummary(rules) {
     return `${mode} activities matching ${new Intl.ListFormat('en', { type: 'disjunction' }).format(alternatives)}.`;
 }
 
-export function rulesForm(document, rules, refresh) {
+function ruleWarnings(groups) {
+    const warnings = new Set();
+    const unique = new Map();
+
+    for (const group of groups) {
+        if (group.includes('')) {
+            continue;
+        }
+
+        const label = describe(group);
+        const conditions = [...new Set(group.filter(name => name !== 'always'))].sort();
+        const key = conditions.join(',');
+
+        if (conditions.includes('never')) {
+            warnings.add(`“${label}” never matches an activity.`);
+        } else if (conditions.includes('text') && conditions.some(name => ['images', 'gifs', 'videos'].includes(name))) {
+            warnings.add(`“${label}” cannot match. Text only excludes images, GIFs and videos.`);
+        } else if (unique.has(key)) {
+            warnings.add(`“${label}” duplicates another rule.`);
+        } else {
+            unique.set(key, { conditions, label });
+        }
+    }
+
+    const alternatives = [...unique.values()];
+
+    for (const rule of alternatives) {
+        const broader = alternatives.find(other => other !== rule && other.conditions.every(name => rule.conditions.includes(name)));
+
+        if (broader) {
+            warnings.add(`“${broader.label}” already covers “${rule.label}”.`);
+        }
+    }
+
+    return [...warnings];
+}
+
+export function rulesForm(document, rules, refresh, remember) {
     const { element, button, select, check } = elements(document);
     const form = element('div', 'aff-rules');
     const choices = element('div', 'aff-choices');
     const combinations = element('div', 'aff-groups');
     const keywords = element('div', 'aff-groups');
+    const warnings = element('div', 'aff-rule-warnings');
+    const clear = button('Clear saved phrases', clearPhrases, 'aff-link aff-clear-phrases');
+    const inactiveHint = element('span', '', 'Inactive phrases stay in settings and backups until cleared.');
+    const inactive = element('p', 'aff-phrases', clear, ' ', inactiveHint);
     const addGroup = button('+ Add group', () => {
         rules.groups.push(['', '']);
         drawGroups();
@@ -54,8 +95,17 @@ export function rulesForm(document, rules, refresh) {
         refresh();
     });
 
-    const keywordSection = section('Keywords', addPhrase, element('div', '', keywords, caseSensitive));
+    const phraseHelp = element('p', '', 'All keyword rules and groups here share this list. Turning them off keeps phrases in settings and backups.');
+    const keywordSection = section('Keywords', addPhrase, element('div', '', phraseHelp, keywords, caseSensitive));
     let keywordChoice;
+
+    function clearPhrases() {
+        remember('Cleared phrases');
+        rules.keywords = [];
+        inactive.hidden = true;
+        keywordChoice.focus();
+        refresh();
+    }
 
     function addKeyword() {
         rules.keywords.push(['']);
@@ -64,22 +114,27 @@ export function rulesForm(document, rules, refresh) {
         keywords.lastElementChild.querySelector('.aff-keyword').focus();
     }
 
-    function syncKeywords() {
+    function updateRules() {
         const active = rules.groups.some(group => group.includes('containsStrings'));
 
-        if (active && !rules.keywords.length) {
-            rules.keywords.push(['']);
-        } else if (active === form.contains(keywordSection)) {
-            return;
-        }
+        if (active && (!rules.keywords.length || !form.contains(keywordSection))) {
+            if (!rules.keywords.length) {
+                rules.keywords.push(['']);
+            }
 
-        if (active) {
             drawPhrases();
             form.append(keywordSection);
-        } else {
+        } else if (!active && form.contains(keywordSection)) {
             // Keep entered phrases for reuse without letting hidden placeholders block Apply.
             rules.keywords = nonBlankKeywords(rules.keywords);
             keywordSection.remove();
+        }
+
+        inactive.hidden = active || !rules.keywords.length;
+        warnings.replaceChildren(...ruleWarnings(rules.groups).map(message => element('p', 'aff-warning', message)));
+
+        if (form.isConnected) {
+            refresh();
         }
     }
 
@@ -122,15 +177,11 @@ export function rulesForm(document, rules, refresh) {
             rules.groups = rules.groups.filter(group => group.length !== 1 || group[0] !== name);
         }
 
-        if (name === 'containsStrings') {
-            syncKeywords();
+        updateRules();
 
-            if (checked) {
-                keywords.querySelector('.aff-keyword')?.focus();
-            }
+        if (name === 'containsStrings' && checked) {
+            keywords.querySelector('.aff-keyword').focus();
         }
-
-        refresh();
     }
 
     function updateOptions(row, group) {
@@ -166,8 +217,7 @@ export function rulesForm(document, rules, refresh) {
                     const field = select(`Group ${number}, condition ${index + 1}`, condition, { '': 'Choose…', ...labels }, (name) => {
                         group[index] = name;
                         updateOptions(row, group);
-                        syncKeywords();
-                        refresh();
+                        updateRules();
                     });
 
                     const term = element('span', 'aff-term', field);
@@ -201,11 +251,7 @@ export function rulesForm(document, rules, refresh) {
             appendAlternative(combinations, row);
         }
 
-        syncKeywords();
-
-        if (form.isConnected) {
-            refresh();
-        }
+        updateRules();
     }
 
     function drawPhrases() {
@@ -295,10 +341,13 @@ export function rulesForm(document, rules, refresh) {
 
     const mode = element('div', 'aff-mode', chooseMode('hide', 'Hide matching'), chooseMode('only', 'Only show matching'));
 
+    inactiveHint.id = 'aff-phrases-hint';
+    clear.setAttribute('aria-describedby', inactiveHint.id);
+    warnings.setAttribute('role', 'status');
     form.append(
         mode,
-        section('Standalone rules', element('span', 'aff-hint', 'Match any'), choices),
-        section('Combinations', addGroup, combinations),
+        section('Standalone rules', element('span', 'aff-hint', 'Match any'), element('div', '', choices, inactive)),
+        section('Combinations', addGroup, element('div', '', combinations, warnings)),
     );
 
     drawGroups();

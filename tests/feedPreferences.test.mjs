@@ -6,6 +6,7 @@ import { initializeApp } from '../src/app.mjs';
 const social = '/anime/1/Cowboy-Bebop/social';
 const cards = activities.gif + activities.uncommented + activities.text;
 const mode = '.aff-scope select';
+const choices = ['Default', 'Custom', 'Disabled'];
 
 describe('Choosing filters for each feed', () => {
     let dom;
@@ -16,6 +17,259 @@ describe('Choosing filters for each feed', () => {
         dom.window.history.pushState({}, '', path);
         dom.window.dispatchEvent(new dom.window.PopStateEvent('popstate'));
     }
+
+    it('shows individual rules only for Custom and keeps all four selectors stable across mode changes', () => {
+        dom = createEditorDom({ cards });
+        const { open, get, all, change, document } = dom;
+
+        open();
+        get('#aff-tab-preferences').click();
+        const feeds = all('.aff-feed-mode').map(select => select.getAttribute('aria-label'));
+
+        expect(feeds).to.deep.equal(['Home', 'Anime & manga Social', 'User profiles', 'Signed-out home']);
+
+        for (const feed of feeds) {
+            const selector = `[aria-label="${feed}"]`;
+
+            for (const value of ['custom', 'disabled', 'default', 'custom']) {
+                change(selector, value);
+                const select = get(selector);
+                const row = select.closest('.aff-feed-row');
+
+                expect(document.activeElement).to.equal(select);
+                expect(Array.from(select.options, option => option.textContent)).to.deep.equal(choices);
+                expect(!!row.querySelector('.aff-edit-feed')).to.equal(value === 'custom');
+                expect(!!row.querySelector('.aff-copy-defaults')).to.equal(value === 'custom');
+            }
+
+            get(`[aria-label="Edit ${feed} filters"]`).click();
+            expect(document.activeElement).to.equal(get(mode));
+            expect(get('.aff-scope .aff-copy-defaults').textContent).to.equal('Copy defaults');
+            expect(get('.aff-rules')).to.exist;
+
+            for (const value of ['default', 'disabled']) {
+                change(mode, value);
+                expect(all(mode + ' option').map(option => option.textContent)).to.deep.equal(choices);
+                expect(get('.aff-rules, .aff-reset, .aff-copy-defaults')).to.be.null;
+                expect(!!get('.aff-edit-defaults')).to.equal(value === 'default');
+            }
+
+            get('#aff-tab-preferences').click();
+        }
+    });
+
+    it('opens shared rules explicitly and applies changes only to feeds set to Default', async () => {
+        dom = createEditorDom({ cards, initial: defaultSettings() });
+        const { open, get, check, change, apply, manager, document, visibleCards } = dom;
+
+        open();
+        expect(get(mode).value).to.equal('default');
+        expect(get('.aff-rules, .aff-reset, .aff-copy-defaults')).to.be.null;
+        expect(get('.aff-shared').textContent).to.include('Changes apply to Home and Anime & manga Social.');
+        get('.aff-edit-defaults').focus();
+        get('.aff-edit-defaults').click();
+        expect(document.activeElement).to.equal(get('#aff-tab-defaults'));
+        expect(get('.aff-scope').textContent).to.equal('Changes apply to Home and Anime & manga Social.');
+        expect(get('.aff-feed-mode, .aff-copy-defaults')).to.be.null;
+        check('GIFs');
+        get('#aff-tab-preferences').click();
+        change('[aria-label="Home"]', 'custom');
+        change('[aria-label="User profiles"]', 'default');
+        get('#aff-tab-defaults').click();
+        expect(get('.aff-scope').textContent).to.equal('Changes apply to User profiles and Anime & manga Social.');
+        check('No comments');
+        expect(get('.aff-count').textContent).to.include('Home preview').and.to.include('2 of 3');
+        expect(visibleCards()).to.have.length(3);
+        await apply();
+        const { settings } = manager.storage.read();
+
+        expect(settings.shared.groups).to.deep.equal([['gifs'], ['uncommented']]);
+        expect(settings.feeds.home.custom.groups).to.deep.equal([['gifs']]);
+        expect(visibleCards()).to.have.length(2);
+        navigate('/user/Example/');
+        expect(visibleCards()).to.have.length(1);
+        navigate(social);
+        expect(visibleCards()).to.have.length(1);
+        navigate('/social');
+        expect(visibleCards()).to.have.length(3);
+    });
+
+    it('edits signed-out Home from Preferences and identifies which feed is being previewed and saved', async () => {
+        dom = createEditorDom({ cards, initial: defaultSettings() });
+        const { get, open, check, change, apply, manager, visibleCards } = dom;
+
+        open();
+        get('#aff-tab-preferences').click();
+        expect(get('[aria-label="Signed-out home"]').value).to.equal('disabled');
+        change('[aria-label="Signed-out home"]', 'custom');
+        get('[aria-label="Edit Signed-out home filters"]').click();
+        expect(get('.aff-title').textContent).to.include('Signed-out home');
+        expect(get(mode).value).to.equal('custom');
+        check('GIFs');
+        expect(get('.aff-count').textContent).to.include('Home preview').and.to.include('3 of 3');
+        expect(get('.aff-changes').textContent).to.equal('Affected feeds · Signed-out home');
+        expect(manager.storage.read().settings.feeds.guestHome.mode).to.equal('disabled');
+        await apply();
+        expect(visibleCards()).to.have.length(3);
+        navigate('/social');
+        expect(visibleCards()).to.have.length(2);
+        expect(get('.aff-state').textContent).to.equal('1 rule');
+    });
+
+    it('offers the retained custom rules and a fresh copy separately, with Undo before applying a replacement', async () => {
+        const initial = defaultSettings();
+
+        initial.shared.groups = [['uncommented']];
+        initial.feeds.profile.custom = { ...defaultSettings().shared, groups: [['gifs']] };
+        dom = createEditorDom({ cards, initial });
+        const { get, open, change, check, apply, manager } = dom;
+
+        open();
+        get('#aff-tab-preferences').click();
+        const profiles = '[aria-label="User profiles"]';
+
+        expect(get(profiles + ' [value="custom"]').textContent).to.equal('Custom');
+        expect(get(profiles + ' [value="copy"]')).to.be.null;
+        change(profiles, 'custom');
+        get('[aria-label="Edit User profiles filters"]').click();
+        expect(get('.aff-choices :checked').parentElement.textContent).to.equal('GIFs');
+        check('Images');
+        get('.aff-copy-defaults').click();
+        expect(get('.aff-choices :checked').parentElement.textContent).to.equal('No comments');
+        expect(dom.document.activeElement).to.equal(get('.aff-undo-draft'));
+        get('.aff-undo-draft').click();
+        expect(dom.all('.aff-choices :checked').map(node => node.parentElement.textContent)).to.deep.equal(['Images', 'GIFs']);
+        get('#aff-tab-preferences').click();
+        get('[aria-label="Copy defaults to User profiles"]').click();
+        expect(get('.aff-undo-bar').textContent).to.include('Copied defaults to User profiles');
+        expect(manager.storage.read().settings).to.deep.equal(initial);
+        await apply();
+        expect(manager.storage.read().settings.feeds.profile.custom).to.deep.equal(initial.shared);
+    });
+
+    it('keeps Pause for other feeds and announces a resume when the active feed changes', async () => {
+        const initial = defaultSettings();
+
+        initial.shared.groups = [['gifs']];
+        dom = createEditorDom({ cards, initial, after: '' });
+        const { get, open, change, check, apply, visibleCards } = dom;
+
+        get('.aff-pause').click();
+        open();
+        expect(get('.aff-count').textContent).to.include('Home after resuming').and.to.include('2 of 3');
+        get('#aff-tab-preferences').click();
+        change('[aria-label="User profiles"]', 'custom');
+        expect(get('.aff-primary').textContent).to.equal('Apply');
+        await apply();
+        expect(get('.aff-state').textContent).to.equal('Paused');
+        expect(visibleCards()).to.have.length(3);
+        dom.openDefaults();
+        check('No comments');
+        expect(get('.aff-primary').textContent).to.equal('Apply & resume');
+        expect(get('.aff-changes').textContent).to.equal('Affected feeds · Home and Anime & manga Social');
+        await apply();
+        expect(get('.aff-state').textContent).to.equal('2 rules');
+        expect(visibleCards()).to.have.length(1);
+    });
+
+    it('does not interrupt a manual batch or restart stopped searches when saving changes to another feed', async () => {
+        dom = createEditorDom({ cards, initial: defaultSettings() });
+        const { get, open, change, apply, feed, flush, clock, clicks } = dom;
+
+        clock.tick(200);
+        get('.load-more').click();
+        open();
+        get('#aff-tab-preferences').click();
+        change('[aria-label="User profiles"]', 'custom');
+        await apply();
+        expect(get('.aff-loading').textContent).to.include('0 of 2 found · new');
+        feed.insertAdjacentHTML('beforeend', activities.text);
+        await flush();
+        clock.tick(200);
+        expect(clicks).to.have.length(2);
+        expect(get('.aff-loading').textContent).to.include('1 of 2 found · new');
+        get('.anilist-feed-cancel').click();
+        feed.replaceChildren(feed.lastElementChild);
+        await flush();
+        open();
+        get('#aff-tab-preferences').click();
+        change('[aria-label="User profiles"]', 'disabled');
+        expect(get('.aff-primary').textContent).to.equal('Apply');
+        await apply();
+        clock.tick(200);
+        expect(clicks).to.have.length(2);
+        open();
+        expect(get('.aff-primary').textContent).to.equal('Apply & search');
+        await apply();
+        clock.tick(200);
+        expect(clicks).to.have.length(3);
+    });
+
+    it('links to unfinished rules while keeping unrelated modes editable and prevents copying partial defaults', () => {
+        dom = createEditorDom({ cards });
+        const { get, open, check, change, document } = dom;
+
+        open();
+        change(mode, 'custom');
+        get('#aff-tab-defaults').click();
+        check('Keywords');
+        get('#aff-tab-preferences').click();
+        expect(get('.aff-count').textContent).to.include('Finish the rule');
+        expect(get('[aria-label="Copy defaults to Home"]').disabled).to.be.true;
+        get('[aria-label="Edit Home filters"]').click();
+        expect(get('.aff-copy-defaults').disabled).to.be.true;
+        get('#aff-tab-preferences').click();
+        const profiles = '[aria-label="User profiles"]';
+
+        expect(get(profiles).disabled).to.be.false;
+        expect(get(profiles + ' [value="custom"]').disabled).to.be.true;
+        change(profiles, 'default');
+        get('.aff-go-field').click();
+        expect(document.activeElement).to.equal(get('.aff-keyword'));
+        change('.aff-keyword', 'post');
+        expect(get('.aff-changes').textContent).to.include('User profiles');
+        get('#aff-tab-preferences').click();
+        expect(get(profiles + ' [value="custom"]').disabled).to.be.false;
+        expect(get('[aria-label="Copy defaults to Home"]').disabled).to.be.false;
+    });
+
+    it('returns keyboard focus to an unfinished Custom field when its mode is locked', () => {
+        dom = createEditorDom({ cards });
+        const { get, open, check, change, document } = dom;
+
+        open();
+        change(mode, 'custom');
+        check('Keywords');
+        get('#aff-tab-preferences').click();
+        expect(get('[aria-label="Home"]').disabled).to.be.true;
+        const edit = get('[aria-label="Edit Home filters"]');
+
+        edit.focus();
+        edit.click();
+        expect(document.activeElement).to.equal(get('.aff-keyword'));
+        change('.aff-keyword', 'post');
+        expect(get(mode).disabled).to.be.false;
+    });
+
+    it('can repair a retained custom keyword from Preferences when selecting Custom locks the selector', async () => {
+        const manager = createManager();
+        const settings = defaultSettings();
+
+        settings.feeds.profile.custom = { ...settings.shared, groups: [['containsStrings']], keywords: [[' ']] };
+        manager.values.set('activityFeedFilter.settings', JSON.stringify(settings));
+        dom = createEditorDom({ cards, manager });
+        const { get, open, change, document, apply } = dom;
+
+        open();
+        get('#aff-tab-preferences').click();
+        change('[aria-label="User profiles"]', 'custom');
+        expect(document.activeElement).to.equal(get('[aria-label="Edit User profiles filters"]'));
+        document.activeElement.click();
+        expect(document.activeElement).to.equal(get('.aff-keyword'));
+        change('.aff-keyword', 'post');
+        await apply();
+        expect(manager.storage.read().settings.feeds.profile.custom.keywords).to.deep.equal([['post']]);
+    });
 
     it('copies shared defaults once and keeps custom rules through Default, Disabled, reload and navigation', async () => {
         const initial = defaultSettings();
@@ -29,7 +283,7 @@ describe('Choosing filters for each feed', () => {
 
         open();
         expect(get('.aff-hint').textContent).to.include('Social');
-        expect(get('.aff-scope').textContent).to.include('Shared by Home and Anime & manga Social');
+        expect(get('.aff-scope').textContent).to.include('Shared defaults');
         change(mode, 'custom');
         expect(get('.aff-scope').textContent).to.include('Only changes Anime & manga Social');
         expect(get('.aff-count').textContent).to.include('2 of 3');
@@ -40,8 +294,8 @@ describe('Choosing filters for each feed', () => {
         expect(visibleCards()).to.deep.equal([gif, text]);
         navigate('/home');
         expect(visibleCards()).to.deep.equal([uncommented, text]);
-        open();
-        expect(get('.aff-scope').textContent).to.include('Shared by Home.');
+        dom.openDefaults();
+        expect(get('.aff-scope').textContent).to.include('Changes apply to Home.');
         check('Text only');
         await apply();
         expect(visibleCards()).to.deep.equal([uncommented]);
@@ -58,7 +312,7 @@ describe('Choosing filters for each feed', () => {
         expect(visibleCards()).to.have.length(3);
         dom.dispose();
         dom = createEditorDom({ cards, route: social, manager });
-        expect(dom.get('.aff-state').textContent).to.equal('Off');
+        expect(dom.get('.aff-state').textContent).to.equal('Disabled');
         dom.open();
         dom.change(mode, 'custom');
         expect(dom.get('.aff-summary').textContent).to.include('No comments');
@@ -95,7 +349,7 @@ describe('Choosing filters for each feed', () => {
         for (const path of ['/home', '/social', '/user/example/', social]) {
             navigate(path);
             expect(all('.aff-controls')).to.have.length(1);
-            expect(get('.aff-state').textContent).to.equal('Off');
+            expect(get('.aff-state').textContent).to.equal('Disabled');
             open();
             expect(get(mode).value).to.equal('disabled');
             get('.aff-cancel').click();
@@ -108,15 +362,15 @@ describe('Choosing filters for each feed', () => {
         change(mode, 'default');
         await apply();
         expect(visibleCards()).to.be.empty;
-        expect(get('.aff-state').textContent).to.equal('1');
+        expect(get('.aff-state').textContent).to.equal('1 rule');
     });
 
     it('validates the shared target and uses only new visible results on manual batches', async () => {
         dom = createEditorDom({ cards: activities.text + activities.gif, route: social });
-        const { get, open, check, apply, change, clock, clicks, feed, flush, manager } = dom;
+        const { get, openDefaults, check, apply, change, clock, clicks, feed, flush, manager } = dom;
         const target = 'input[type="number"]';
 
-        open();
+        openDefaults();
         check('No comments');
         get('#aff-tab-preferences').click();
         expect(get(target).value).to.equal('2');
@@ -124,9 +378,9 @@ describe('Choosing filters for each feed', () => {
 
         for (const invalid of ['', '0', '-1', '1.5']) {
             change(target, invalid);
-            expect(get('.aff-error').textContent).to.be.empty;
+            expect(get('.aff-summary').textContent).to.include('whole numbers');
+            expect(get('.aff-feed-mode:disabled')).to.be.null;
             await apply();
-            expect(get('.aff-error').textContent).to.include('whole numbers');
             expect(dom.document.activeElement).to.equal(get(target));
         }
 
