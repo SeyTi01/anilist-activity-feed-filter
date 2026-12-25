@@ -137,7 +137,7 @@ Edit the modules in `src/`. Rollup bundles `main.mjs` into one readable userscri
 
 The browser file is `out/activityFeedFilter.user.js`. For a live check, use a temporary browser profile with just that copy enabled. On an anime or manga Social page, choose **Hide matching** and **No comments**, then compare the preview with the result after applying and reloading.
 
-See the [draft 2.0 release instructions](docs/release-2.0.md). Publishing is a separate manual step.
+See the [draft 2.0 release instructions](docs/release-2.0.md). [Automatic Greasy Fork updates](docs/greasy-fork.md) require one-time activation.
 
 ## Author
 
