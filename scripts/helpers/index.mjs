@@ -1,3 +1,3 @@
 export * from './indent.mjs';
-export * from './serializeCss.mjs';
+export * from './serializeAsset.mjs';
 export * from './userscriptMetadata.mjs';

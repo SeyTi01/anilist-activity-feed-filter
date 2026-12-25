@@ -1,4 +1,4 @@
 {
   "spec": "tests/*.test.mjs",
-  "require": "./tests/setup/css-loader.mjs"
+  "require": "./tests/setup/asset-loader.mjs"
 }
