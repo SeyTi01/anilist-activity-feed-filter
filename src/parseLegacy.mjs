@@ -25,14 +25,11 @@ function parseSource(source, backup) {
 
         return readConfig(source, backup);
     } finally {
-        // Clear RegExp.input even after a parse error. Rollup drops an unused
-        // test on a regex literal unless we call it explicitly.
+        // Rollup can drop a direct /^$/.test('') and leave pasted text in RegExp.input.
         RegExp.prototype.test.call(/^$/, '');
     }
 }
 
-// 1.x put the literal first, either directly after the header or in Rollup's wrapper.
-// Only consume the data grammar here. The converter checks fields and version semantics.
 function readConfig(source, backup) {
     let position = 0;
     let version = null;
@@ -225,9 +222,7 @@ function readConfig(source, backup) {
         return result;
     }
 
-    // Only the read sites from 1.8–1.8.6 are unambiguous. Aliases, extra
-    // bindings and calls in customized copies can change the literal's meaning.
-    function knownReference(recent) {
+    function isKnownConfigRead(recent) {
         skip();
 
         const next = source[position];
@@ -279,6 +274,7 @@ function readConfig(source, backup) {
     }
 
     function checkRemainder() {
+        const destructuringPrefixTokens = 9;
         const recent = [];
 
         while (position < source.length) {
@@ -296,15 +292,14 @@ function readConfig(source, backup) {
             } else {
                 token = take(/[a-z_$][\w$]*|./isy);
 
-                if ((token === 'config' && !knownReference(recent)) || (token === '\\' && source[position] === 'u')) {
+                if ((token === 'config' && !isKnownConfigRead(recent)) || (token === '\\' && source[position] === 'u')) {
                     fail('Unsupported older or customized script. Paste just one original 1.8–1.8.6 config object.');
                 }
             }
 
             recent.push(token ?? 'string');
 
-            // The longest read starts nine tokens back, at the destructuring declaration.
-            if (recent.length > 9) {
+            if (recent.length > destructuringPrefixTokens) {
                 recent.shift();
             }
         }

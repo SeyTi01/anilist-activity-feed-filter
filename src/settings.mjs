@@ -85,7 +85,6 @@ export function hasActiveBlankKeyword(rules) {
 export function activeRules(settings, feedName) {
     const rules = effectiveRules(settings, feedName);
 
-    // Older saves can contain blank phrases. Keep them editable without hiding or loading cards.
     return rules && hasActiveBlankKeyword(rules) ? null : rules;
 }
 
@@ -101,7 +100,6 @@ export function shouldRestartFeed(before, after, feedName, { paused, searching }
         return true;
     }
 
-    // Applying the same settings retries a stopped search. Edits elsewhere leave this batch alone.
     return !paused && !searching && sameSettings(before, after);
 }
 

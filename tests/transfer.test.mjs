@@ -38,6 +38,18 @@ describe('Importing and backing up preferences', () => {
         expect(readPreferences(JSON.stringify(input)).settings.shared.groups).to.deep.equal([['gifs', 'unliked'], ['images']]);
     });
 
+    it('accepts a bare 1.x object with comments, unquoted keys and trailing commas unless JSON is required', () => {
+        const input = settings();
+        const source = `{
+            remove: ${JSON.stringify(input.remove)},
+            options: ${JSON.stringify(input.options)},
+            runOn: ${JSON.stringify(input.runOn)}, // feeds
+        }`;
+
+        expect(readPreferences(source).original).to.deep.equal(input);
+        expect(() => readPreferences(source, true)).to.throw(/Invalid settings JSON/);
+    });
+
     it('keeps literal keywords and comments distinct from a backup version', () => {
         const input = settings({ remove: { containsStrings: ['schemaVersion', '動画'] } });
         const source = JSON.stringify(input);

@@ -93,7 +93,7 @@ describe('Choosing filters for each feed', () => {
         expect(visibleCards()).to.have.length(3);
     });
 
-    it('edits signed-out Home from Preferences and identifies which feed is being previewed and saved', async () => {
+    it('previews the current Home feed while editing and saving signed-out Home', async () => {
         dom = createEditorDom({ cards, initial: defaultSettings() });
         const { get, open, check, change, apply, manager, visibleCards } = dom;
 
@@ -169,7 +169,7 @@ describe('Choosing filters for each feed', () => {
         expect(visibleCards()).to.have.length(1);
     });
 
-    it('does not interrupt a manual batch or restart stopped searches when saving changes to another feed', async () => {
+    it('leaves searches alone when editing another feed and retries a stopped search on reapply', async () => {
         dom = createEditorDom({ cards, initial: defaultSettings() });
         const { get, open, change, apply, feed, flush, clock, clicks } = dom;
 

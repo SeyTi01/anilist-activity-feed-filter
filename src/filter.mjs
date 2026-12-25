@@ -17,8 +17,7 @@ function contentText(node) {
     return separate ? ` ${text} ` : text;
 }
 
-function activityContent(node) {
-    // Opening a discussion must not change the original post's match.
+function originalPost(node) {
     return node.querySelector(':scope > .wrap') ?? node;
 }
 
@@ -29,7 +28,7 @@ function activityText(content) {
 }
 
 export function activityExcerpt(card) {
-    const text = activityText(activityContent(card)).replace(/\s+/g, ' ');
+    const text = activityText(originalPost(card)).replace(/\s+/g, ' ');
     const start = /^.{0,60}/u.exec(text)[0];
 
     return start.length < text.length ? start + '…' : start;
@@ -51,7 +50,7 @@ function keywordSearch(keywords, caseSensitive) {
     };
 }
 
-export function createRuleMatcher(rules, detailed = false) {
+export function createRuleMatcher(rules, collectAllMatches = false) {
     if (!rules?.groups.length || hasActiveBlankKeyword(rules)) {
         return () => ({ hidden: false, matched: false });
     }
@@ -61,7 +60,7 @@ export function createRuleMatcher(rules, detailed = false) {
 
     return (node) => {
         const cardResults = Object.create(null);
-        const content = activityContent(node);
+        const content = originalPost(node);
         let phrase;
 
         function matches(name) {
@@ -75,10 +74,9 @@ export function createRuleMatcher(rules, detailed = false) {
             return cardResults[name] ??= ruleChecks[name](content, node);
         }
 
-        // The live feed stops at the first match. Only an expanded preview needs all hits.
-        const test = group => group.every(matches);
-        const groupMatches = detailed ? groups.map(test) : null;
-        const matched = groupMatches ? groupMatches.some(Boolean) : groups.some(test);
+        const matchesGroup = group => group.every(matches);
+        const groupMatches = collectAllMatches ? groups.map(matchesGroup) : null;
+        const matched = groupMatches ? groupMatches.some(Boolean) : groups.some(matchesGroup);
 
         return { hidden: mode === 'only' ? !matched : matched, matched, groupMatches, phrase };
     };

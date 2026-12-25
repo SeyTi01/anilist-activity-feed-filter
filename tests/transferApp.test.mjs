@@ -33,7 +33,6 @@ function chooseBackup(dom, backup = defaultSettings(), selector) {
 async function downloadBackup({ window, get, clock }) {
     let link;
 
-    // jsdom has anchors but no object URLs. Use Node's Blob registry for this window.
     window.Blob = Blob;
     window.URL.createObjectURL = URL.createObjectURL;
     window.URL.revokeObjectURL = URL.revokeObjectURL;
@@ -513,7 +512,7 @@ describe('Setup, import review and recovery', () => {
         expect(get('.aff-announcement').textContent).to.include('Import & export');
     });
 
-    it('downloads the saved multiline phrases even while an unsaved draft is open', async () => {
+    it('preserves imported line endings through edits and exports only saved phrases', async () => {
         const backup = defaultSettings();
 
         backup.shared.groups = [['containsStrings']];

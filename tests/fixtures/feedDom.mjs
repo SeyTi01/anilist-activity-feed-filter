@@ -54,7 +54,6 @@ export function createFeedDom({ route = '/home', cards = '', after = scroller, r
     }
 
     async function flush({ tick } = {}) {
-        // Deliver AniList's mutations before advancing the loader's fake clock.
         await setImmediate();
 
         if (tick !== undefined) {

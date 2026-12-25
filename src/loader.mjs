@@ -83,7 +83,6 @@ export class FeedLoader {
 
             this.ui.update(counts);
 
-            // A late ID can reveal that the apparent page was just a redraw.
             if (this.state === 'settling') {
                 this.armTimeout();
             }
@@ -95,7 +94,6 @@ export class FeedLoader {
             return this.showResult();
         }
 
-        // Keep the batch eligible for delayed markdown and late pagination controls.
         if (this.state === 'waiting' || arrived || !this.timer) {
             this.state = pending ? 'settling' : 'ready';
             this.ui.offerScroll(null);
@@ -104,7 +102,6 @@ export class FeedLoader {
     }
 
     viewReady() {
-        // A scroller can linger on an empty view, as can the previous view's button.
         return this.activities.hasCards || (this.trigger !== this.previousTrigger && this.trigger?.matches(LOAD_MORE));
     }
 
@@ -154,7 +151,6 @@ export class FeedLoader {
     }
 
     showResult(counts = this.counts()) {
-        // The last page and removal of its scroller can arrive in separate updates.
         const ended = !this.trigger;
         const timedOut = this.state === 'timeout' && !(this.activities.hasResponse && ended);
         const canRetry = timedOut && this.trigger && this.viewReady();
@@ -206,7 +202,6 @@ export class FeedLoader {
         this.waitForPage(trigger, counts);
 
         if (!trigger.matches(LOAD_MORE)) {
-            // Between Load More buttons AniList waits for a scroll event.
             this.window.dispatchEvent(new this.window.Event('scroll'));
 
             return;

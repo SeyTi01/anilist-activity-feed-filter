@@ -44,7 +44,6 @@ describe('Rule match details', () => {
         change('.aff-feed-mode', 'disabled');
         const dialog = get('dialog');
 
-        // The small panel takes 390px, but there is space for the Custom editor to grow.
         Object.defineProperty(dialog, 'clientHeight', { value: 390 });
         Object.defineProperty(get('header'), 'offsetHeight', { value: 78 });
         Object.defineProperty(get('.aff-tabs'), 'offsetHeight', { value: 40 });
@@ -65,7 +64,7 @@ describe('Rule match details', () => {
         expect(clock.countTimers()).to.equal(0);
     });
 
-    it('reveals examples inside the results without scrolling the dialog to the toggle', async () => {
+    it('scrolls past rule counts to reveal examples without scrolling the dialog', async () => {
         dom = createEditorDom({ cards: activities.uncommented, after: '' });
         const { window, document, get, open, check, clock } = dom;
         const scrolled = [];
@@ -87,7 +86,6 @@ describe('Rule match details', () => {
         resize(results);
         clock.tick(0);
         expect(document.activeElement).to.equal(heading);
-        // jsdom has no layout. Put the examples below the visible rule counts.
         Object.defineProperty(reasons, 'offsetTop', { value: 240 });
         reasons.querySelector('summary').focus();
         await toggle(reasons);
@@ -188,7 +186,7 @@ describe('Rule match details', () => {
         expect(get('.aff-rule-counts strong').textContent).to.equal('1');
     });
 
-    it('keeps the first matching phrase for each rule when different copies contribute different hits', async () => {
+    it('keeps each rule’s first phrase and omits the excerpt when matches span multiple copies', async () => {
         const initial = defaultSettings();
 
         initial.shared.groups = [['containsStrings'], ['images', 'containsStrings']];

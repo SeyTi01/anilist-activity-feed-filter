@@ -14,11 +14,10 @@ export function showText(node, value) {
     }
 }
 
-export function createUi(document, ...templates) {
+export function createUi(document, ...staticTemplates) {
     const source = document.createElement('template');
 
-    // Only the project's static templates go through the HTML parser.
-    source.innerHTML = templates.join('\n');
+    source.innerHTML = staticTemplates.join('\n');
 
     function view(name) {
         const template = source.content.getElementById(name);
@@ -67,7 +66,6 @@ export function releaseControls(container) {
     }
 }
 
-// Detached fields and rows may still receive queued events or clicks through retained references.
 export function replaceView(container, ...children) {
     releaseControls(container);
     container.replaceChildren(...children);

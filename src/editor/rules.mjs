@@ -16,9 +16,7 @@ function updateOptions(row, group) {
 function keywordField({ view }, group, number, index, refresh) {
     const { root: input } = view('rule-keyword');
     const phrase = group[index];
-
-    // Textareas expose LF. Keep each original line ending when editing imported text.
-    const lineEndings = phrase.includes('\r') ? phrase.match(/\r\n?|\n/g) : null;
+    const originalLineEndings = phrase.includes('\r') ? phrase.match(/\r\n?|\n/g) : null;
 
     function resize() {
         input.rows = input.value.split('\n', 3).length;
@@ -33,7 +31,7 @@ function keywordField({ view }, group, number, index, refresh) {
         let line = 0;
 
         resize();
-        group[index] = lineEndings ? input.value.replace(/\n/g, () => lineEndings[line++] ?? '\n') : input.value;
+        group[index] = originalLineEndings ? input.value.replace(/\n/g, () => originalLineEndings[line++] ?? '\n') : input.value;
         refresh();
     };
 
@@ -157,7 +155,6 @@ export function rulesForm(ui, rules, refresh, remember) {
             releaseControls(keywordSection.root);
             keywordSection.root.remove();
             keywordSection = null;
-            // Keep entered phrases for reuse without letting hidden placeholders block Apply.
             rules.keywords = nonBlankKeywords(rules.keywords);
         }
 

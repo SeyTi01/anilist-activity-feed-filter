@@ -10,7 +10,6 @@ function legacyGroups({ remove, options, linkedNames }, warnings) {
     const linked = options.linkedConditions;
     let groups = [];
 
-    // A flat list of conditions was AND. Mixed lists were alternatives.
     if (linkedNames.size) {
         groups = linked.some(Array.isArray) ? linked.map(asGroup) : [[...linkedNames]];
     }
@@ -141,7 +140,6 @@ export function reviewLegacy(source, version) {
         return { label: version + ' settings', ...convertLegacy(source, version) };
     }
 
-    // Validate the supplied shape once. Only the meaning of Images is up for review.
     const oldImages = !Object.hasOwn(source.remove ?? {}, 'gifs');
     const config = normalizeLegacy(source, oldImages);
     const original = copySettings(source);

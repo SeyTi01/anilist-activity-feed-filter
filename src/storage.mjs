@@ -76,7 +76,6 @@ export function createStorage({ getValue, setValue } = {}) {
                 return current;
             }
 
-            // Until the last write is confirmed, even a reload must see the old pair.
             if (pending.schemaVersion > schemaVersion) {
                 return storageProblem('future');
             }
@@ -109,12 +108,11 @@ export function createStorage({ getValue, setValue } = {}) {
         }
     }
 
-    function save(settings, expected) {
+    function save(settings, expectedSnapshot) {
         validateSettings(settings);
         const current = readForWrite();
 
-        // A recovery review depends on the previous copy as well as the current one.
-        if (expected && !sameSettings(current, expected)) {
+        if (expectedSnapshot && !sameSettings(current, expectedSnapshot)) {
             throw new SettingsConflictError();
         }
 

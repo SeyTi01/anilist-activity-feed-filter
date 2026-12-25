@@ -37,7 +37,6 @@ function evaluate(cards, rules, detailed) {
 
         for (const [index, matches] of groupMatches.entries()) {
             if (matches && !hit.byRule.has(index)) {
-                // A single excerpt cannot explain rules contributed by different copies.
                 if (hit.card !== card) {
                     hit.card = null;
                 }
@@ -85,7 +84,6 @@ function createBreakdown({ document, view }, getCards) {
     }
 
     function showPage(index) {
-        // Only copy snippets for the activities the reader explicitly asks to see.
         if (!panel.open || !reasons.open || !hits.length) {
             list.replaceChildren();
             range.textContent = '';
@@ -168,7 +166,6 @@ function createBreakdown({ document, view }, getCards) {
         showPage(page);
 
         if (reasons.open) {
-            // Reveal the examples even if a long list of counts already fills the panel.
             results.scrollTop = reasons.offsetTop - 8;
         }
     };
@@ -216,7 +213,6 @@ export function createPreview(ui, editor, { feed, feedName, appliedSettings, sav
             return;
         }
 
-        // Even while editing another feed, only this page has cards to preview.
         const previewFeed = feedName ?? (page === 'filters' ? editing : null);
         const rules = previewFeed ? effectiveRules(settings, previewFeed) : settings.shared;
         const { loaded, visible, hasMatches, summary: description } = breakdown.update(rules);
