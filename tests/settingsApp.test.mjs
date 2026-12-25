@@ -51,7 +51,7 @@ describe('Applying manager preferences', () => {
 
             if (status === 'unavailable' || status === 'newer') {
                 editor.selectTab('defaults');
-                get('.aff-choices input').click();
+                editor.check('No comments');
                 get('.aff-primary').click();
                 expect(get('.aff-primary').disabled).to.be.true;
                 expect(get('.aff-dismiss')).to.be.null;
@@ -78,7 +78,7 @@ describe('Applying manager preferences', () => {
         manager.faults.throwOnRead = false;
         manager.open();
         editor.selectTab('defaults');
-        expect(get('.aff-choices input').checked).to.be.true;
+        expect(editor.choice('No comments').checked).to.be.true;
         expect(dom.visibleCards()).to.have.length(1);
         get('.aff-cancel').click();
         expect(manager.storage.read().settings).to.deep.equal(saved);
@@ -100,13 +100,13 @@ describe('Applying manager preferences', () => {
         expect(get('#aff-tab-defaults').getAttribute('aria-selected')).to.equal('true');
         expect(get('.aff-feed-mode')).to.be.null;
         expect(get('.aff-scope').textContent).to.include('No feeds');
-        get('.aff-choices input').click();
+        editor.check('No comments');
         editor.selectTab('filters');
         expect(get('.aff-feed-mode').value).to.equal('disabled');
         expect(get('.aff-summary').textContent).to.include('Disabled');
         expect(get('.aff-breakdown').hidden).to.be.true;
         editor.selectTab('defaults');
-        expect(get('.aff-choices input').checked).to.be.true;
+        expect(editor.choice('No comments').checked).to.be.true;
         await editor.apply();
         const { settings } = manager.storage.read();
 
@@ -215,11 +215,11 @@ describe('Applying manager preferences', () => {
         expect(dom.visibleCards()).to.be.empty;
         manager.open();
         editor.selectTab('defaults');
-        get('.aff-choices input').click();
+        editor.check('No comments');
         await editor.apply();
         expect(get('footer .aff-error').textContent).to.include('verify').and.to.include('permissions').and.not.to.include('previous');
         expect(get('.aff-state').textContent).to.equal('Needs attention');
-        expect(get('.aff-choices input').checked).to.be.false;
+        expect(editor.choice('No comments').checked).to.be.false;
         expect(manager.storage.read().settings).to.deep.equal(initial);
         expect(dom.visibleCards()).to.be.empty;
         manager.faults.ignoreWrites = false;
@@ -248,7 +248,7 @@ describe('Applying manager preferences', () => {
         manager.open();
         expect(get('.aff-notice, .aff-restore')).to.be.null;
         editor.selectTab('defaults');
-        get('.aff-choices input').click();
+        editor.check('No comments');
         editor.selectTab('transfer');
         get('.aff-restore').click();
         expect(get('.aff-review').textContent).to.include('before your last saved change').and.to.include('No comments');
@@ -256,7 +256,7 @@ describe('Applying manager preferences', () => {
         expect(dom.visibleCards()).to.have.length(1);
         get('.aff-discard').click();
         editor.selectTab('defaults');
-        expect(get('.aff-choices input').checked).to.be.true;
+        expect(editor.choice('No comments').checked).to.be.true;
         expect(manager.values).to.deep.equal(before);
         editor.selectTab('transfer');
         get('.aff-restore').click();
@@ -305,7 +305,7 @@ describe('Applying manager preferences', () => {
         editor.selectTab('filters');
         expect(get('.aff-choices')).to.be.null;
         editor.selectTab('defaults');
-        expect(get('.aff-choices input').checked).to.be.true;
+        expect(editor.choice('No comments').checked).to.be.true;
         get('.aff-cancel').click();
         expect(dom.visibleCards()).to.have.length(1);
         expect(manager.storage.read().status).to.equal('damaged');

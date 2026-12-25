@@ -1,4 +1,4 @@
-import { releaseButtons, showText } from '../dom.mjs';
+import { releaseControls, showText } from '../dom.mjs';
 import { feedLabels } from './preferences.mjs';
 
 export function createTabs({ tabs, body, subtitle }, showPage) {
@@ -156,7 +156,8 @@ export function mountDialog(editor, results, close, focusControls) {
 
     return () => {
         stopLayout?.();
-        releaseButtons(dialog);
+        releaseControls(dialog);
+        editor.tabs.onkeydown = null;
         dialog.oncancel = null;
         dialog.onkeydown = null;
         dialog.close?.();

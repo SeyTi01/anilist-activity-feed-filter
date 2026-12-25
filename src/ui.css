@@ -142,8 +142,7 @@
 }
 
 .aff-active .aff-state,
-.aff-banner .aff-configure,
-.aff-dialog :is(.aff-file, .aff-include) {
+.aff-banner .aff-configure {
     background: var(--aff-selected);
     color: var(--aff-link);
 }

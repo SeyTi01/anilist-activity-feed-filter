@@ -1,4 +1,4 @@
-import { releaseButtons, showText } from '../dom.mjs';
+import { releaseControls, replaceView, showText } from '../dom.mjs';
 import { copySettings, hasBlankKeywords, removeBlankKeywords, validateSettings } from '../settings.mjs';
 import { SettingsConflictError } from '../storage.mjs';
 import { createTabs, mountDialog, setupNotice } from './dialog.mjs';
@@ -246,8 +246,7 @@ export function openEditor({
         disposeTransfer?.();
         disposeTransfer = null;
         draft.page = name;
-        releaseButtons(body);
-        body.replaceChildren();
+        replaceView(body);
         body.scrollTop = 0;
         dialog.scrollTop = 0;
         tabs.select(name, editing);
@@ -283,6 +282,7 @@ export function openEditor({
     }
 
     function dismissNotice() {
+        releaseControls(banner);
         banner.remove();
         onDismissNotice?.();
         tabs.focus();

@@ -1,4 +1,5 @@
 import { expect } from 'chai';
+import { resolveObjectURL } from 'node:buffer';
 import { defaultSettings, exportPreferences, setFeedMode } from '../src/index.mjs';
 import { activities, createEditorDom, createManager, settings } from './fixtures/index.mjs';
 
@@ -27,6 +28,29 @@ async function chooseFile({ window, get, flush }, source, name = 'settings.txt',
 
 function chooseBackup(dom, backup = defaultSettings(), selector) {
     return chooseFile(dom, exportPreferences(backup), 'backup.json', selector);
+}
+
+async function downloadBackup({ window, get, clock }) {
+    let link;
+
+    // jsdom has anchors but no object URLs. Use Node's Blob registry for this window.
+    window.Blob = Blob;
+    window.URL.createObjectURL = URL.createObjectURL;
+    window.URL.revokeObjectURL = URL.revokeObjectURL;
+
+    window.HTMLAnchorElement.prototype.click = function () {
+        link = this;
+    };
+
+    get('.aff-export').click();
+    expect(link.download).to.equal('anilist-activity-filters.json');
+    const file = resolveObjectURL(link.href);
+
+    expect(file.type).to.equal('application/json');
+    clock.runAll();
+    expect(resolveObjectURL(link.href)).to.be.undefined;
+
+    return JSON.parse(await file.text());
 }
 
 function damagedManager() {
@@ -116,7 +140,10 @@ describe('Setup, import review and recovery', () => {
         change(minimum, '17');
         dom.selectTab('transfer');
         await chooseFile(dom, source);
+        const include = get('.aff-include');
+
         get('.aff-back').click();
+        include.click();
         expect(document.activeElement).to.equal(get('.aff-file'));
         expect(get('.aff-include')).to.be.null;
         expect(get('.aff-paste').closest('[hidden]')).to.be.null;
@@ -486,7 +513,7 @@ describe('Setup, import review and recovery', () => {
         expect(get('.aff-announcement').textContent).to.include('Import & export');
     });
 
-    it('keeps multiline phrases intact through editing, review, Apply and a JSON backup', async () => {
+    it('downloads the saved multiline phrases even while an unsaved draft is open', async () => {
         const backup = defaultSettings();
 
         backup.shared.groups = [['containsStrings']];
@@ -495,6 +522,7 @@ describe('Setup, import review and recovery', () => {
         const { get, change, apply, manager } = dom;
 
         get('.aff-import').click();
+        expect(get('.aff-export')).to.be.null;
         await chooseBackup(dom, backup);
         const count = get('.aff-count').textContent;
 
@@ -516,7 +544,11 @@ describe('Setup, import review and recovery', () => {
         change('[aria-label="Keyword 2, term 1"]', 'Star\nmoon!');
         await apply();
         backup.shared.keywords[1][0] = 'Star\r\nmoon!';
-        expect(JSON.parse(exportPreferences(manager.storage.read().settings))).to.deep.equal(backup);
+        expect(manager.storage.read().settings).to.deep.equal(backup);
+        dom.open('defaults');
+        change('[aria-label="Keyword 1, term 1"]', 'Unsaved change');
+        dom.selectTab('transfer');
+        expect(await downloadBackup(dom)).to.deep.equal(backup);
     });
 
     it('flags a blank required term before saving or searching and preserves spaces in real phrases', async () => {

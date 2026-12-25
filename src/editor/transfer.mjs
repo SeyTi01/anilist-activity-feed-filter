@@ -1,3 +1,4 @@
+import { replaceView } from '../dom.mjs';
 import { exportPreferences, readPreferences } from '../transfer.mjs';
 import { openPaste } from './paste.mjs';
 import { showReview } from './review.mjs';
@@ -42,7 +43,7 @@ export function renderTransfer(options, saved) {
             picker = null;
         }
 
-        target.replaceChildren();
+        replaceView(target);
         error.textContent = '';
         tools.hidden = false;
         paste.disabled = false;

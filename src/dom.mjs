@@ -56,8 +56,19 @@ export function setOptions(select, label, value, options, onChange) {
     select.onchange = () => onChange(select.value);
 }
 
-export function releaseButtons(container) {
+export function releaseControls(container) {
     for (const button of container.querySelectorAll('button')) {
         button.onclick = null;
     }
+
+    for (const field of container.querySelectorAll('input, select, textarea')) {
+        field.onchange = null;
+        field.oninput = null;
+    }
+}
+
+// Detached fields and rows may still receive queued events or clicks through retained references.
+export function replaceView(container, ...children) {
+    releaseControls(container);
+    container.replaceChildren(...children);
 }

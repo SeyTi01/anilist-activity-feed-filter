@@ -1,11 +1,10 @@
-import { releaseButtons } from './dom.mjs';
+import { replaceView } from './dom.mjs';
 
 export function createBanner({ view }, { onOpen, onDismiss }) {
     const { root: element } = view('banner');
 
     function clear() {
-        releaseButtons(element);
-        element.replaceChildren();
+        replaceView(element);
         element.remove();
     }
 
@@ -32,7 +31,7 @@ export function createBanner({ view }, { onOpen, onDismiss }) {
         bind(configure, () => onOpen());
         bind(importSettings, () => onOpen('transfer'));
         bind(later, () => dismiss(later.title));
-        element.replaceChildren(fragment);
+        replaceView(element, fragment);
     }
 
     function showImport(needsReview, onRecover) {
@@ -42,7 +41,7 @@ export function createBanner({ view }, { onOpen, onDismiss }) {
         message.recover.className = needsReview ? 'aff-review-previous' : 'aff-undo';
         bind(message.recover, onRecover);
         bind(message.dismiss, () => dismiss('Use Filters to reopen Import & export.'));
-        element.replaceChildren(message.fragment);
+        replaceView(element, message.fragment);
     }
 
     function showError(message) {

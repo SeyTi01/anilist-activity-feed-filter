@@ -1,4 +1,4 @@
-import { setAction, setOptions } from '../dom.mjs';
+import { releaseControls, replaceView, setAction, setOptions } from '../dom.mjs';
 import { nonBlankKeywords, usesKeywords } from '../settings.mjs';
 import { conditionLabels, describe, importedLabels, ruleWarnings } from './ruleDescriptions.mjs';
 
@@ -72,26 +72,102 @@ function appendTerms({ view }, { add }, group, { minimum, maximum = Infinity, fi
     }
 }
 
+function appendAlternative({ view }, container, label, onRemove) {
+    const alternative = view('rule-alternative');
+
+    if (!container.childElementCount) {
+        alternative.separator.remove();
+    }
+
+    setAction(alternative.remove, 'Remove ' + label, onRemove);
+    container.append(alternative.root);
+
+    return alternative;
+}
+
+function keywordFields(ui, rules, refresh, onEmpty) {
+    const { root, keywords, addPhrase, caseSensitive } = ui.view('keywords');
+
+    function updatePhrases() {
+        drawPhrases();
+        refresh();
+    }
+
+    function removePhrase(index) {
+        rules.keywords.splice(index, 1);
+
+        if (!rules.keywords.length) {
+            onEmpty();
+
+            return;
+        }
+
+        updatePhrases();
+        addPhrase.focus();
+    }
+
+    function drawPhrases() {
+        replaceView(keywords);
+
+        for (const [index, group] of rules.keywords.entries()) {
+            const number = index + 1;
+            const alternative = appendAlternative(ui, keywords, `keyword ${number}`, () => removePhrase(index));
+
+            appendTerms(ui, alternative, group, {
+                minimum: 1,
+                addLabel: `Add required term to keyword ${number}`,
+                removeLabel: term => `Remove term ${term} in keyword ${number}`,
+                field: term => keywordField(ui, group, number, term, refresh),
+                redraw(term) {
+                    updatePhrases();
+                    keywords.children[index].querySelectorAll('.aff-keyword')[term].focus();
+                },
+            });
+        }
+    }
+
+    caseSensitive.checked = rules.caseSensitive;
+
+    caseSensitive.onchange = () => {
+        rules.caseSensitive = caseSensitive.checked;
+        refresh();
+    };
+
+    addPhrase.onclick = () => {
+        rules.keywords.push(['']);
+        updatePhrases();
+        keywords.lastElementChild.querySelector('.aff-keyword').focus();
+    };
+
+    drawPhrases();
+
+    return { root, focus: () => keywords.querySelector('.aff-keyword').focus() };
+}
+
 export function rulesForm(ui, rules, refresh, remember) {
     const { view } = ui;
     const { root: form, choices, combinations, warnings, clear, inactive, addGroup, mode } = view('rules');
-    const { root: keywordSection, keywords, addPhrase, caseSensitive } = view('keywords');
+    let keywordSection;
     let keywordChoice;
 
     function updateRules() {
         const active = usesKeywords(rules.groups);
 
-        if (active && (!rules.keywords.length || !form.contains(keywordSection))) {
+        if (keywordSection && (!active || !rules.keywords.length)) {
+            releaseControls(keywordSection.root);
+            keywordSection.root.remove();
+            keywordSection = null;
+            // Keep entered phrases for reuse without letting hidden placeholders block Apply.
+            rules.keywords = nonBlankKeywords(rules.keywords);
+        }
+
+        if (active && !keywordSection) {
             if (!rules.keywords.length) {
                 rules.keywords.push(['']);
             }
 
-            drawPhrases();
-            form.append(keywordSection);
-        } else if (!active && form.contains(keywordSection)) {
-            // Keep entered phrases for reuse without letting hidden placeholders block Apply.
-            rules.keywords = nonBlankKeywords(rules.keywords);
-            keywordSection.remove();
+            keywordSection = keywordFields(ui, rules, refresh, removeLastPhrase);
+            form.append(keywordSection.root);
         }
 
         inactive.hidden = active || !rules.keywords.length;
@@ -118,21 +194,14 @@ export function rulesForm(ui, rules, refresh, remember) {
         updateRules();
 
         if (name === 'containsStrings' && checked) {
-            keywords.querySelector('.aff-keyword').focus();
+            keywordSection.focus();
         }
     }
 
-    function appendAlternative(container, label, onRemove) {
-        const alternative = view('rule-alternative');
-
-        if (!container.childElementCount) {
-            alternative.separator.remove();
-        }
-
-        setAction(alternative.remove, 'Remove ' + label, onRemove);
-        container.append(alternative.root);
-
-        return alternative;
+    function removeLastPhrase() {
+        keywordChoice.checked = false;
+        standalone('containsStrings', false);
+        (keywordSection ?? keywordChoice).focus();
     }
 
     function drawConditions(alternative, group, number) {
@@ -162,7 +231,7 @@ export function rulesForm(ui, rules, refresh, remember) {
     }
 
     function drawGroups() {
-        combinations.replaceChildren();
+        replaceView(combinations);
 
         for (const group of rules.groups) {
             const exceptional = group.some(name => Object.hasOwn(importedLabels, name));
@@ -172,7 +241,7 @@ export function rulesForm(ui, rules, refresh, remember) {
             }
 
             const number = combinations.childElementCount + 1;
-            const alternative = appendAlternative(combinations, `group ${number}`, () => {
+            const alternative = appendAlternative(ui, combinations, `group ${number}`, () => {
                 rules.groups.splice(rules.groups.indexOf(group), 1);
                 drawGroups();
                 addGroup.focus();
@@ -186,46 +255,6 @@ export function rulesForm(ui, rules, refresh, remember) {
         }
 
         updateRules();
-    }
-
-    function updatePhrases() {
-        drawPhrases();
-        refresh();
-    }
-
-    function removePhrase(index) {
-        rules.keywords.splice(index, 1);
-
-        if (!rules.keywords.length) {
-            standalone('containsStrings', false);
-            keywordChoice.checked = false;
-            (keywordSection.isConnected ? keywords.querySelector('.aff-keyword') : keywordChoice).focus();
-
-            return;
-        }
-
-        updatePhrases();
-        addPhrase.focus();
-    }
-
-    function drawPhrases() {
-        keywords.replaceChildren();
-
-        for (const [index, group] of rules.keywords.entries()) {
-            const number = index + 1;
-            const alternative = appendAlternative(keywords, `keyword ${number}`, () => removePhrase(index));
-
-            appendTerms(ui, alternative, group, {
-                minimum: 1,
-                addLabel: `Add required term to keyword ${number}`,
-                removeLabel: term => `Remove term ${term} in keyword ${number}`,
-                field: term => keywordField(ui, group, number, term, refresh),
-                redraw(term) {
-                    updatePhrases();
-                    keywords.children[index].querySelectorAll('.aff-keyword')[term].focus();
-                },
-            });
-        }
     }
 
     for (const input of mode.querySelectorAll('input')) {
@@ -251,13 +280,6 @@ export function rulesForm(ui, rules, refresh, remember) {
         choices.append(choice);
     }
 
-    caseSensitive.checked = rules.caseSensitive;
-
-    caseSensitive.onchange = () => {
-        rules.caseSensitive = caseSensitive.checked;
-        refresh();
-    };
-
     clear.onclick = () => {
         remember('Cleared phrases');
         rules.keywords = [];
@@ -270,12 +292,6 @@ export function rulesForm(ui, rules, refresh, remember) {
         rules.groups.push(['', '']);
         drawGroups();
         combinations.lastElementChild.querySelector('select').focus();
-    };
-
-    addPhrase.onclick = () => {
-        rules.keywords.push(['']);
-        updatePhrases();
-        keywords.lastElementChild.querySelector('.aff-keyword').focus();
     };
 
     drawGroups();

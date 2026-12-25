@@ -387,7 +387,7 @@ html:has(.aff-dialog[open]) {
     cursor: pointer;
 }
 
-.aff-dialog :is(select, input[type="text"], input[type="number"], textarea) {
+.aff-dialog :is(select, input[type="number"], textarea) {
     padding: 7px 9px;
     min-width: 0;
     max-width: 100%;

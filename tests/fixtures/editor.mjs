@@ -18,8 +18,12 @@ export function editorActions({ window, get, byText, flush }) {
         }
     }
 
+    function choice(name) {
+        return byText('.aff-dialog label', name).querySelector('input');
+    }
+
     function check(name) {
-        byText('.aff-dialog label', name).querySelector('input').click();
+        choice(name).click();
     }
 
     function change(selector, value) {
@@ -34,7 +38,7 @@ export function editorActions({ window, get, byText, flush }) {
         await flush();
     }
 
-    return { open, selectTab, check, change, apply };
+    return { open, selectTab, choice, check, change, apply };
 }
 
 export function createEditorDom({ initial, manager = createManager(initial), ...options } = {}) {

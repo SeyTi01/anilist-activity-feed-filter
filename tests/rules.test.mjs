@@ -48,6 +48,30 @@ describe('Rule guidance and editing', () => {
         expect(warnings()).to.equal('');
     });
 
+    it('ignores replaced group buttons and fields from a previous tab', async () => {
+        const initial = defaultSettings();
+
+        initial.shared.groups = [['text', 'unliked'], ['gifs', 'uncommented']];
+        dom = createEditorDom({ initial });
+        const { open, get, window, selectTab, apply, manager } = dom;
+
+        open('preferences');
+        const minimum = get('input[type="number"]');
+
+        selectTab('defaults');
+        const remove = get('[aria-label="Remove group 1"]');
+
+        remove.click();
+        remove.click();
+        minimum.value = '15';
+        minimum.dispatchEvent(new window.Event('input'));
+        await apply();
+        const { settings } = manager.storage.read();
+
+        expect(settings.shared.groups).to.deep.equal([['gifs', 'uncommented']]);
+        expect(settings.targetLoadCount).to.equal(initial.targetLoadCount);
+    });
+
     it('previews No comments alongside an existing keyword group and keeps both rules on Apply', async () => {
         const initial = defaultSettings();
 
@@ -85,7 +109,11 @@ describe('Rule guidance and editing', () => {
         check('Keywords');
         expect(get('.aff-keyword').closest('section').textContent).to.include('share this list');
         expect(get('.aff-phrases').hidden).to.be.true;
+        const oldAdd = get('.aff-add-phrase');
+
         get('[aria-label="Remove group 1"]').click();
+        oldAdd.click();
+        expect(get('.aff-go-field').hidden).to.be.true;
         expect(get('.aff-phrases').hidden).to.be.false;
         const description = get('.aff-clear-phrases').getAttribute('aria-describedby');
 

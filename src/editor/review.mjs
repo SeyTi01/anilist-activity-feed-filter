@@ -135,6 +135,5 @@ export function showReview(options, saved) {
         details.remove();
     }
 
-    container.replaceChildren(root);
-    container.scrollTop = 0;
+    container.append(root);
 }
