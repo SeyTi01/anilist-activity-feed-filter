@@ -1,7 +1,6 @@
+import { activityKey } from '../activities.mjs';
 import { activityExcerpt, createRuleMatcher } from '../filter.mjs';
-import { activityKey } from '../loader.mjs';
-import { elements } from './controls.mjs';
-import { describe, ruleSummary } from './rules.mjs';
+import { describe, ruleSummary } from './ruleDescriptions.mjs';
 
 const PAGE_SIZE = 3;
 
@@ -51,32 +50,23 @@ function evaluate(cards, rules, detailed) {
     return { loaded: positions.size, visible: shown.size, hasMatches, counts, hits: [...hits.values()] };
 }
 
-export function createPreview(document, getCards) {
-    const { element, button } = elements(document);
-    const counts = element('ol', 'aff-rule-counts');
-    const total = element('div', 'aff-hint');
-    const list = element('ul', 'aff-hits');
-    const previous = button('Previous', () => showPage(page - 1), 'aff-link', 'Previous matches');
-    const next = button('Next', () => showPage(page + 1), 'aff-link', 'Next matches');
-    const range = element('span', '');
-    const controls = element('div', 'aff-hit-controls', previous, range, next);
-    const why = element('summary', '', 'Why this matched');
-    const reasons = element('details', 'aff-reasons', why, list, controls);
-    const heading = element('summary', '', 'Matches by rule');
-    const results = element('div', 'aff-results', counts, total, reasons);
-    const panel = element('details', 'aff-breakdown', heading, results);
+export function createPreview({ document, view }, getCards) {
+    const { root: panel, heading, results, counts, total, reasons, why, list, controls, previous, range, next } = view('breakdown');
     let rules;
     let hits = [];
     let page = 0;
 
     function explain({ card, position, byRule }) {
-        const title = element('strong', '', `Activity ${position}`);
+        const example = view('match-example');
         const snippet = card && activityExcerpt(card);
 
-        if (!card) {
-            title.append(' · Matches across copies');
-        } else if (snippet) {
-            title.append(' · ', element('bdi', '', snippet));
+        example.title.prepend(`Activity ${position}`);
+
+        if (snippet) {
+            example.snippet.before(' · ');
+            example.snippet.textContent = snippet;
+        } else {
+            example.snippet.replaceWith(card ? '' : ' · Matches across copies');
         }
 
         const labels = Array.from(byRule, ([index, phrase]) => {
@@ -86,7 +76,9 @@ export function createPreview(document, getCards) {
             return group.includes('containsStrings') && rules.keywords.length > 1 ? `${label} (phrase ${phrase + 1})` : label;
         });
 
-        return element('li', '', title, element('div', 'aff-hint', labels.join(' · ')));
+        example.labels.textContent = labels.join(' · ');
+
+        return example.root;
     }
 
     function showPage(index) {
@@ -144,7 +136,12 @@ export function createPreview(document, getCards) {
         if (panel.open) {
             hits = result.hits;
             counts.replaceChildren(...rules.groups.map((group, index) => {
-                return element('li', '', element('span', '', describe(group)), ' ', element('strong', '', result.counts[index]));
+                const item = view('match-count');
+
+                item.label.textContent = describe(group);
+                item.count.textContent = result.counts[index];
+
+                return item.root;
             }));
 
             total.textContent = `${hits.length} ${hits.length === 1 ? 'activity' : 'activities'} matched. Overlapping matches count once.`;
@@ -160,8 +157,8 @@ export function createPreview(document, getCards) {
         return { loaded: result.loaded, visible: result.visible, hasMatches: result.hasMatches, summary: ruleSummary(value) };
     }
 
-    range.setAttribute('role', 'status');
-    panel.hidden = true;
+    previous.onclick = () => showPage(page - 1);
+    next.onclick = () => showPage(page + 1);
     panel.ontoggle = () => panel.open && rules ? update(rules) : collapse();
 
     reasons.ontoggle = () => {

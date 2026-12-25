@@ -1,0 +1,74 @@
+<template id="rules">
+    <div class="aff-rules">
+        <div class="aff-mode" data-ref="mode">
+            <label><input type="radio" name="aff-mode" value="hide">Hide matching</label>
+            <label><input type="radio" name="aff-mode" value="only">Only show matching</label>
+        </div>
+        <section>
+            <div class="aff-row">
+                <h3>Standalone rules</h3>
+                <span class="aff-hint">Match any</span>
+            </div>
+            <div>
+                <div class="aff-choices" data-ref="choices"></div>
+                <p class="aff-phrases" data-ref="inactive">
+                    <button type="button" class="aff-link aff-clear-phrases" data-ref="clear" aria-describedby="aff-phrases-hint">Clear saved phrases</button>
+                    <span id="aff-phrases-hint">Inactive phrases stay in settings and backups until cleared.</span>
+                </p>
+            </div>
+        </section>
+        <section>
+            <div class="aff-row">
+                <h3>Combinations</h3>
+                <button type="button" class="aff-link" data-ref="addGroup">+ Add group</button>
+            </div>
+            <div>
+                <div class="aff-groups" data-ref="combinations"></div>
+                <div class="aff-rule-warnings" role="status" data-ref="warnings"></div>
+            </div>
+        </section>
+    </div>
+</template>
+
+<template id="keywords">
+    <section>
+        <div class="aff-row">
+            <h3>Keywords</h3>
+            <button type="button" class="aff-link aff-add-phrase" data-ref="addPhrase">+ Add phrase</button>
+        </div>
+        <div>
+            <p>All keyword rules and groups here share this list. Turning them off keeps phrases in settings and backups.</p>
+            <div class="aff-groups" data-ref="keywords"></div>
+            <label class="aff-check"><input type="checkbox" data-ref="caseSensitive">Match case</label>
+        </div>
+    </section>
+</template>
+
+<template id="rule-choice">
+    <label class="aff-check"><input type="checkbox" data-ref="input"></label>
+</template>
+
+<template id="rule-alternative">
+    <div>
+        <div class="aff-or" data-ref="separator">OR</div>
+        <div class="aff-group" data-ref="row">
+            <button type="button" class="aff-link" data-ref="add">+ AND</button>
+            <button type="button" class="aff-remove" data-ref="remove">×</button>
+        </div>
+    </div>
+</template>
+
+<template id="rule-term">
+    <span class="aff-term">
+        <span class="aff-join" data-ref="join">AND</span>
+        <button type="button" class="aff-remove" data-ref="remove">×</button>
+    </span>
+</template>
+
+<template id="rule-condition">
+    <select></select>
+</template>
+
+<template id="rule-keyword">
+    <textarea class="aff-keyword"></textarea>
+</template>

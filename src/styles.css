@@ -2,59 +2,13 @@ div.activity-entry[data-anilist-feed-filtered] {
     display: none !important;
 }
 
-.aff-feed-status {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    box-sizing: border-box;
-    grid-column: 1 / -1;
-    gap: 8px;
-    margin-block: 4px 12px;
-    padding: 12px 16px;
-    border-radius: 8px;
-    background: var(--aff-panel);
-}
-
-.aff-feed-status button {
-    min-height: 36px;
-    padding-inline: 10px;
-    background: var(--aff-tint);
-    color: var(--aff-link);
-}
-
-.aff-feed-status .aff-retry,
-.aff-feed-status .aff-pause-filters {
-    background: var(--aff-selected);
-}
-
+.aff-feed-status,
 .aff-loading {
-    position: fixed;
-    right: max(16px, env(safe-area-inset-right));
-    bottom: max(16px, env(safe-area-inset-bottom));
-    z-index: 9999;
-    box-sizing: border-box;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
-    max-width: calc(100vw - 32px);
-    padding: 10px 12px 10px 16px;
-    border: 1px solid var(--aff-line);
-    border-radius: 12px;
+    box-sizing: border-box;
     background: var(--aff-panel);
-    box-shadow: 0 4px 24px rgba(6, 13, 34, .18);
-}
-
-/* Leave AniList's fixed menu reachable on narrow displays. */
-body:has(.mobile-nav .hamburger) .aff-loading {
-    bottom: calc(90px + env(safe-area-inset-bottom));
-    max-height: calc(100dvh - 106px - env(safe-area-inset-bottom));
-    overflow-y: auto;
-}
-
-.aff-loading .aff-scroll {
-    color: var(--aff-link);
-    background: var(--aff-selected);
 }
 
 :is(.aff-loading, .aff-feed-status) [role="status"] {
@@ -68,6 +22,48 @@ body:has(.mobile-nav .hamburger) .aff-loading {
     color: var(--aff-muted);
     font-size: 13px;
     font-variant-numeric: tabular-nums;
+}
+
+:is(.aff-loading, .aff-feed-status) button {
+    min-height: 36px;
+}
+
+.aff-feed-status {
+    grid-column: 1 / -1;
+    gap: 8px;
+    margin-block: 4px 12px;
+    padding: 12px 16px;
+    border-radius: 8px;
+}
+
+.aff-feed-status button {
+    padding-inline: 10px;
+    background: var(--aff-tint);
+    color: var(--aff-link);
+}
+
+.aff-feed-status :is(.aff-retry, .aff-pause-filters) {
+    background: var(--aff-selected);
+}
+
+.aff-loading {
+    position: fixed;
+    right: max(16px, env(safe-area-inset-right));
+    bottom: max(16px, env(safe-area-inset-bottom));
+    z-index: 9999;
+    gap: 12px;
+    max-width: calc(100vw - 32px);
+    padding: 10px 12px 10px 16px;
+    border: 1px solid var(--aff-line);
+    border-radius: 12px;
+    box-shadow: 0 4px 24px rgba(6, 13, 34, .18);
+}
+
+/* Leave AniList's fixed menu reachable on narrow displays. */
+body:has(.mobile-nav .hamburger) .aff-loading {
+    bottom: calc(90px + env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 106px - env(safe-area-inset-bottom));
+    overflow-y: auto;
 }
 
 .aff-loading:not(.anilist-feed-limit)::before {
@@ -93,18 +89,14 @@ body:has(.mobile-nav .hamburger) .aff-loading {
     }
 }
 
-.aff-loading .anilist-feed-cancel,
-.aff-loading .aff-dismiss-search {
+.aff-loading :is(.anilist-feed-cancel, .aff-dismiss-search) {
     background: var(--aff-tint);
 }
 
+.aff-loading .aff-scroll,
 .aff-loading.anilist-feed-limit button:first-of-type {
     background: var(--aff-selected);
     color: var(--aff-link);
-}
-
-.aff-loading button {
-    min-height: 36px;
 }
 
 @media (max-width: 420px) {

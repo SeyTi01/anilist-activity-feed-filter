@@ -1,5 +1,6 @@
 export * from './config.mjs';
 export * from './conditions.mjs';
+export * from './dom.mjs';
 export * from './app.mjs';
 export * from './feed.mjs';
 export * from './filter.mjs';

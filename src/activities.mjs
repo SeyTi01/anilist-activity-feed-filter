@@ -33,10 +33,11 @@ export function activityKey(entry) {
     return id ?? activityIds.get(entry) ?? entry;
 }
 
-export function pruneEntries(feed, entries) {
+export function pruneEntries(feed, entries, onRemove) {
     for (const entry of entries) {
         if (!inFeed(feed, entry)) {
             entries.delete(entry);
+            onRemove?.(entry);
         }
     }
 }
