@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import { defaultSettings } from '../src/settings.mjs';
-import { createStorage } from '../src/storage.mjs';
+import { createStorage, SettingsConflictError } from '../src/storage.mjs';
 import { createManager } from './fixtures/index.mjs';
 
 const primary = 'activityFeedFilter.settings';
@@ -188,11 +188,41 @@ describe('Userscript manager settings', () => {
     });
 
     it('keeps the previous settings if a read and save reorder fields', () => {
-        const { storage } = createManager(defaultSettings());
+        const { storage, values } = createManager(defaultSettings());
 
         storage.save(edited());
-        storage.save(Object.fromEntries(Object.entries(edited()).reverse()));
+        const snapshot = storage.read();
+
+        values.set(primary, JSON.stringify(edited()));
+        storage.save(Object.fromEntries(Object.entries(edited()).reverse()), snapshot);
         expect(storage.read().previous).to.deep.equal(defaultSettings());
+    });
+
+    it('protects another tab’s first save when the editor opened with empty storage', () => {
+        const { storage, values } = createManager();
+        const empty = storage.read();
+
+        storage.save(edited());
+        const saved = new Map(values);
+
+        expect(() => storage.save(defaultSettings(), empty)).to.throw(SettingsConflictError);
+        expect(values).to.deep.equal(saved);
+    });
+
+    it('checks both copies when intervening saves return to the same current settings', () => {
+        const { storage, values } = createManager(defaultSettings());
+        const imported = edited();
+
+        storage.save(imported);
+        const snapshot = storage.read();
+
+        storage.save({ ...imported, targetLoadCount: 7 });
+        storage.save(imported);
+        const saved = new Map(values);
+
+        expect(() => storage.save(snapshot.previous, snapshot)).to.throw(SettingsConflictError);
+        expect(() => storage.restore(imported, snapshot.previous)).to.throw(/changed since import/);
+        expect(values).to.deep.equal(saved);
     });
 
     for (const slot of [primary, backup]) {

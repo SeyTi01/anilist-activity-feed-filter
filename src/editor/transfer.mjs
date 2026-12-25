@@ -1,3 +1,4 @@
+import { hasBlankKeywords } from '../settings.mjs';
 import { exportPreferences, readPreferences } from '../transfer.mjs';
 import { elements, feedLabels, modes } from './controls.mjs';
 import { openPaste } from './paste.mjs';
@@ -57,12 +58,15 @@ function compare(document, draft, saved, recovery) {
     return element('div', '', element('p', '', message), list);
 }
 
-function showReview({ container, getDraft, showPage, discardReview }, source, saved) {
+function showReview(options, saved) {
+    const { container, review, problem, focusProblem, clearBlankKeywords, showPage, discardReview } = options;
+    const draft = options.getDraft();
+    const blankKeywords = hasBlankKeywords(draft);
     const document = container.ownerDocument;
     const { element, button } = elements(document);
-    const title = element('h3', '', 'Review ' + source.label);
+    const title = element('h3', '', 'Review ' + review.label);
     const section = element('section', 'aff-review', title);
-    const { original, warnings, recovery } = source;
+    const { original, warnings, recovery } = review;
 
     title.tabIndex = -1;
 
@@ -80,7 +84,27 @@ function showReview({ container, getDraft, showPage, discardReview }, source, sa
         section.append(element('p', '', 'Linked conditions replace their individual switches, even when those switches were off.'));
     }
 
-    section.append(compare(document, getDraft(), saved, recovery));
+    if (problem || blankKeywords) {
+        const message = problem?.message ?? 'A keyword contains only whitespace.';
+        const warning = element('div', 'aff-warning', 'Incomplete draft. ' + message);
+
+        if (problem) {
+            warning.append(button('Go to field', () => focusProblem(problem), 'aff-link aff-fix-field'));
+        }
+
+        if (blankKeywords) {
+            warning.append(
+                element('p', '', 'Removing blank keywords also clears them from inactive lists. If a list has no phrases left, its keyword rules are removed.'),
+                button('Remove blank keywords', clearBlankKeywords, 'aff-link aff-remove-blank-keywords'),
+            );
+        }
+
+        section.append(warning);
+    }
+
+    if (!problem) {
+        section.append(compare(document, draft, saved, recovery));
+    }
 
     if (original) {
         const details = element('details', '', element('summary', '', 'Original 1.x settings'));
@@ -107,7 +131,6 @@ function showReview({ container, getDraft, showPage, discardReview }, source, sa
 
     container.replaceChildren(section);
     container.scrollTop = 0;
-    title.focus();
 }
 
 function download(document, settings) {
@@ -131,7 +154,7 @@ export function renderTransfer(options, saved) {
     const { element, button } = elements(document);
 
     if (review) {
-        showReview(options, review, saved);
+        showReview(options, saved);
 
         return;
     }
@@ -170,9 +193,8 @@ export function renderTransfer(options, saved) {
     function stage(source) {
         const { settings, ...details } = source;
 
-        clearInput();
         replaceDraft(settings, details);
-        showReview(options, details, saved);
+        options.openReview();
     }
 
     function chooseImages(result) {

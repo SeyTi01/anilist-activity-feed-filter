@@ -35,6 +35,43 @@ export function effectiveRules(settings, feedName) {
     return mode === 'custom' ? custom : settings.shared;
 }
 
+function ruleSets(settings) {
+    return [settings.shared, ...Object.values(settings.feeds).map(feed => feed.custom).filter(Boolean)];
+}
+
+function containsBlankTerm(rules) {
+    return rules.keywords.some(group => group.some(term => !term.trim()));
+}
+
+export function hasBlankKeywords(settings) {
+    return ruleSets(settings).some(containsBlankTerm);
+}
+
+export function hasActiveBlankKeyword(rules) {
+    return rules.groups.some(group => group.includes('containsStrings')) && containsBlankTerm(rules);
+}
+
+export function activeRules(settings, feedName) {
+    const rules = effectiveRules(settings, feedName);
+
+    // Older saves can contain blank phrases. Keep them editable without hiding or loading cards.
+    return rules && hasActiveBlankKeyword(rules) ? null : rules;
+}
+
+export function nonBlankKeywords(keywords) {
+    return keywords.map(group => group.filter(term => term.trim())).filter(group => group.length);
+}
+
+export function removeBlankKeywords(settings) {
+    for (const rules of ruleSets(settings)) {
+        rules.keywords = nonBlankKeywords(rules.keywords);
+
+        if (!rules.keywords.length) {
+            rules.groups = rules.groups.filter(group => !group.includes('containsStrings'));
+        }
+    }
+}
+
 export function setFeedMode(settings, feedName, mode) {
     const feed = settings.feeds[feedName];
 
@@ -83,7 +120,7 @@ function checkGroups(groups, path, checkItem) {
     }
 }
 
-function validateRules(rules, path) {
+function validateRules(rules, path, allowBlankKeywords) {
     checkFields(rules, path, ['mode', 'groups', 'keywords', 'caseSensitive']);
 
     if (!['hide', 'only'].includes(rules.mode)) {
@@ -98,6 +135,10 @@ function validateRules(rules, path) {
         if (typeof term !== 'string' || !term.length) {
             throw new Error(`${label} needs a non-empty keyword or phrase.`);
         }
+
+        if (!allowBlankKeywords && !term.trim()) {
+            throw new Error(`${label} contains only whitespace. Edit or remove the blank keyword.`);
+        }
     });
 
     checkGroups(rules.groups, `${path}.groups`, (condition, label) => {
@@ -111,7 +152,7 @@ function validateRules(rules, path) {
     });
 }
 
-export function validateSettings(settings) {
+export function validateSettings(settings, { allowBlankKeywords = false } = {}) {
     checkFields(settings, 'settings', ['schemaVersion', 'shared', 'feeds', 'targetLoadCount']);
 
     if (settings.schemaVersion !== schemaVersion) {
@@ -122,7 +163,7 @@ export function validateSettings(settings) {
         throw new Error('targetLoadCount must be a positive whole number.');
     }
 
-    validateRules(settings.shared, 'shared');
+    validateRules(settings.shared, 'shared', allowBlankKeywords);
     checkFields(settings.feeds, 'feeds', feedNames);
 
     for (const name of feedNames) {
@@ -136,7 +177,7 @@ export function validateSettings(settings) {
         }
 
         if (item.custom !== null || item.mode === 'custom') {
-            validateRules(item.custom, `${path}.custom`);
+            validateRules(item.custom, `${path}.custom`, allowBlankKeywords);
         }
     }
 }

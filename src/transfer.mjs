@@ -3,7 +3,7 @@ import { parseBackup, parseLegacy } from './parseLegacy.mjs';
 import { copySettings, schemaVersion, validateSettings } from './settings.mjs';
 
 export function exportPreferences(settings) {
-    validateSettings(settings);
+    validateSettings(settings, { allowBlankKeywords: true });
 
     return JSON.stringify(settings, null, 4) + '\n';
 }
@@ -13,7 +13,7 @@ function readBackup(settings) {
         throw new Error('Unsupported settings.schemaVersion. Install a newer script before restoring this backup.');
     }
 
-    validateSettings(settings);
+    validateSettings(settings, { allowBlankKeywords: true });
 
     return { label: '2.0 backup', settings, warnings: [] };
 }

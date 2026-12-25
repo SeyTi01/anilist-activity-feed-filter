@@ -9,6 +9,12 @@ const newer = 'These settings need a newer script. Update the script before savi
 const failed = 'Could not verify the saved settings. Your active filters have not changed. Check storage and retry, or restore the previous settings.';
 const damaged = 'Saved filters are damaged. Restore a backup or apply corrected settings.';
 
+export class SettingsConflictError extends Error {
+    constructor() {
+        super('Saved settings changed while you were editing. Your draft is still here. Reload to review the latest settings.');
+    }
+}
+
 function decode(raw) {
     if (raw === undefined) {
         return { status: 'empty', settings: null };
@@ -22,7 +28,7 @@ function decode(raw) {
             return { status: 'future', settings: null, message: newer };
         }
 
-        validateSettings(settings);
+        validateSettings(settings, { allowBlankKeywords: true });
 
         return { status: 'saved', settings: encoded ? settings : copySettings(settings) };
     } catch {
@@ -92,12 +98,17 @@ export function createStorage({ getValue, setValue } = {}) {
         }
     }
 
-    function save(settings) {
+    function save(settings, expected) {
         validateSettings(settings);
         const current = read();
 
         if (current.status === 'future' || current.status === 'unavailable') {
             throw new Error(current.message);
+        }
+
+        // A recovery review depends on the previous copy as well as the current one.
+        if (expected && !sameSettings(current, expected)) {
+            throw new SettingsConflictError();
         }
 
         const encoded = canonical(settings);
@@ -134,10 +145,11 @@ export function createStorage({ getValue, setValue } = {}) {
         return JSON.parse(encoded);
     }
 
-    function restore(expected) {
-        const { settings, previous, message } = read();
+    function readRecovery(expected, expectedPrevious) {
+        const current = read();
+        const { settings, previous, message } = current;
 
-        if (expected && !sameSettings(settings, expected)) {
+        if ((expected && !sameSettings(settings, expected)) || (expectedPrevious && !sameSettings(previous, expectedPrevious))) {
             throw new Error('Settings changed since import. Open Import & export to review the previous settings.');
         }
 
@@ -145,8 +157,14 @@ export function createStorage({ getValue, setValue } = {}) {
             throw new Error(message || 'No previous settings are available. Choose a backup file or configure filters.');
         }
 
-        return save(previous);
+        return current;
     }
 
-    return { read, save, restore };
+    function restore(expected, expectedPrevious) {
+        const current = readRecovery(expected, expectedPrevious);
+
+        return save(current.previous, current);
+    }
+
+    return { read, readRecovery, save, restore };
 }

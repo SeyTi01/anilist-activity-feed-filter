@@ -136,6 +136,12 @@
     color: var(--aff-link);
 }
 
+html:has(.aff-dialog[open]) {
+    overflow: hidden;
+    overscroll-behavior: none;
+    scrollbar-gutter: stable;
+}
+
 .aff-dialog {
     --aff-inset: 24px;
     position: fixed;
@@ -150,12 +156,19 @@
     border-radius: 12px;
     box-shadow: 0 16px 70px rgba(6, 13, 34, .25);
     overflow: hidden;
+    overscroll-behavior: contain;
     overflow-wrap: anywhere;
 }
 
 .aff-dialog[open] {
     display: flex;
     flex-direction: column;
+}
+
+.aff-dialog[open].aff-scroll-dialog {
+    display: block;
+    overflow-y: auto;
+    scroll-padding: 14px;
 }
 
 .aff-dialog::backdrop {
@@ -259,7 +272,6 @@
     min-height: 0;
     padding: 16px var(--aff-inset);
     overflow-y: auto;
-    overscroll-behavior: contain;
     scroll-padding: 14px;
 }
 
@@ -437,8 +449,13 @@
     gap: 6px;
 }
 
-.aff-dialog .aff-term :is(select, input) {
+.aff-dialog .aff-term :is(select, textarea) {
     width: 100%;
+}
+
+.aff-dialog .aff-keyword {
+    resize: vertical;
+    min-height: 36px;
 }
 
 .aff-dialog .aff-join {
@@ -481,7 +498,8 @@
     font-variant-numeric: tabular-nums;
 }
 
-.aff-dialog .aff-error {
+.aff-dialog .aff-error,
+.aff-dialog .aff-conflict {
     color: var(--aff-error);
     font-weight: 500;
 }
@@ -587,7 +605,7 @@
 @media (max-height: 500px) {
     .aff-dialog[open] {
         display: block;
-        overflow: auto;
-        overscroll-behavior: contain;
+        overflow-y: auto;
+        scroll-padding: 14px;
     }
 }

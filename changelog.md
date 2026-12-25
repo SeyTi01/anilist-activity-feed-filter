@@ -1,6 +1,6 @@
 # Changelog
 
-## Version 2.0.0-beta.2 (Preview)
+## Version 2.0.0-beta.3 (Preview)
 
 **Before updating, save the full edited 1.x script from your userscript manager.** An update can replace your only copy. After updating, choose **Import 1.x settings** on AniList. A fresh download cannot recover personal edits. See the [migration and recovery guide](README.md#bring-your-settings-from-1x).
 
@@ -17,6 +17,11 @@
 
 ### Feed fixes included in this update
 
+- Search the status and title or post body, including across line breaks. Keywords no longer match author labels, action menus or timestamps. Equivalent Unicode spellings match without changing saved phrases.
+- Keep imported multiline keywords intact. Review and repair blank phrases before filtering.
+- Count repeated activities once, check late images and pagination, and start fresh when switching Social views. If AniList needs a scroll, use **Scroll down to continue**.
+- Keep drafts through feed redraws and warn before another tab's changes could be lost. **Resume** reads the latest saved settings.
+- Keep the page still while editing, preserve keyboard focus and leave mobile navigation accessible during a search.
 - Filter cards already present at startup, nested batches and delayed markdown. Keep hidden cards in the page so AniList can finish rendering them.
 - Check every image for stills and GIFs, including mixed posts. Keep replies separate from the original activity.
 - Restrict filtering and loading to the selected feed. After ten automatic attempts, **Continue loading** keeps progress toward the same minimum. Cancel, navigation or 15 seconds without new cards stop the batch.

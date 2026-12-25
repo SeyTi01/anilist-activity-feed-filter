@@ -147,6 +147,23 @@ describe('In-feed filter editor', () => {
         expect(get('.aff-loading')).to.be.null;
     });
 
+    it('uses the same unique activity count for the preview and the first search', async () => {
+        dom = createEditorDom({ cards: activities.text + activities.text });
+        const { open, all, get, apply, clock, clicks } = dom;
+
+        for (const card of all('.activity-entry')) {
+            card.dataset.activityId = '123';
+        }
+
+        open();
+        expect(get('.aff-count').textContent).to.equal('1 of 1 visible so far');
+        expect(get('.aff-primary').textContent).to.equal('Apply & search');
+        await apply();
+        clock.tick(200);
+        expect(clicks).to.have.length(1);
+        expect(get('.aff-loading').textContent).to.include('1 of 2 found');
+    });
+
     it('edits independent standalone choices and AND groups with OR alternatives', async () => {
         dom = createEditorDom({ cards: activities.images + activities.imagesUnliked + activities.videosUncommented });
         const { open, get, all, check, change, apply, manager } = dom;
@@ -255,7 +272,7 @@ describe('In-feed filter editor', () => {
         get('#aff-tab-preferences').click();
         await apply();
         expect(document.activeElement).to.equal(get(field));
-        expect(all('.aff-group input')).to.have.length(1);
+        expect(all('.aff-keyword')).to.have.length(1);
         change(field, 'New phrase');
         await apply();
         expect(manager.storage.read().settings.shared.keywords).to.deep.equal([['New phrase']]);
@@ -339,7 +356,7 @@ describe('In-feed filter editor', () => {
         expect(get('.anilist-feed-cancel')).to.be.null;
     });
 
-    it('remounts once after a heading rerender and releases controls and drafts with their feed', async () => {
+    it('keeps the active draft through a same-page remount but releases it on navigation', async () => {
         const header = '<h2 class="section-header">Recent Activity<span class="feed-select">All</span></h2>';
 
         dom = createEditorDom({ initial: defaultSettings(), cards: header + activities.uncommented });
@@ -352,15 +369,30 @@ describe('In-feed filter editor', () => {
         expect(get('.feed-select').textContent).to.equal('All');
         open();
         check('No comments');
-        feed.replaceWith(feed.cloneNode(true));
+        const dialog = get('dialog');
+        const replacement = feed.cloneNode(true);
+
+        replacement.insertAdjacentHTML('beforeend', activities.text);
+        expect(get('.aff-count').textContent).to.include('0 of 1');
+        feed.remove();
         await flush();
-        expect(get('dialog')).to.be.null;
+        expect(get('dialog')).to.equal(dialog);
+        expect(get('.aff-count').textContent).to.include('No activities loaded');
+        document.body.prepend(replacement);
+        await flush();
+        expect(get('dialog')).to.equal(dialog);
+        expect(get('.aff-count').textContent).to.include('1 of 2');
         expect(all('.aff-open')).to.have.length(1);
+        get('.aff-cancel').click();
+        expect(document.activeElement).to.equal(get('.aff-open'));
         stale.click();
         expect(get('dialog')).to.be.null;
+        open();
+        check('No comments');
         window.history.pushState({}, '', '/user/example/');
         document.body.append('navigation');
         await flush();
+        expect(get('dialog')).to.be.null;
         expect(get('.aff-state').textContent).to.equal('Off');
         expect(get('.aff-pause').hidden).to.be.true;
         expect(clock.countTimers()).to.equal(0);

@@ -9,6 +9,7 @@ div.activity-entry[data-anilist-feed-filtered] {
     z-index: 9999;
     box-sizing: border-box;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 12px;
     max-width: calc(100vw - 32px);
@@ -17,6 +18,18 @@ div.activity-entry[data-anilist-feed-filtered] {
     border-radius: 12px;
     background: var(--aff-panel);
     box-shadow: 0 4px 24px rgba(6, 13, 34, .18);
+}
+
+/* Leave AniList's fixed menu reachable on narrow displays. */
+body:has(.mobile-nav .hamburger) .aff-loading {
+    bottom: calc(90px + env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 106px - env(safe-area-inset-bottom));
+    overflow-y: auto;
+}
+
+.aff-loading .aff-scroll {
+    color: var(--aff-link);
+    background: var(--aff-selected);
 }
 
 .aff-loading [role="status"] {
@@ -70,7 +83,8 @@ div.activity-entry[data-anilist-feed-filtered] {
         padding-inline: 10px;
     }
 
-    .aff-loading.anilist-feed-limit button {
+    .aff-loading.anilist-feed-limit button,
+    .aff-loading .aff-scroll {
         max-width: 112px;
         padding-inline: 8px;
     }
