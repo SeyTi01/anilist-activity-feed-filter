@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import pkg from '../package.json' with { type: 'json' };
 import { defaultSettings } from '../src/index.mjs';
-import { activities, feedHeading, createFeedDom, createManager, pasteBackup } from './fixtures/index.mjs';
+import { activities, feedHeading, createFeedDom, createManager, editorActions, pasteBackup } from './fixtures/index.mjs';
 
 const script = fs.readFileSync(path.join(import.meta.dirname, '../out/activityFeedFilter.user.js'), 'utf8');
 
@@ -61,6 +61,30 @@ describe('Bundled userscript', () => {
         expect(clicks).to.be.empty;
         get('.aff-open').click();
         expect(get('.aff-notice').textContent).to.include('permissions');
+    });
+
+    it('uses the verified save when Firefox rejects the lock request after the callback', async () => {
+        const { api, storage } = createManager();
+        const dom = runBundle({ api, cards: activities.unliked + activities.text });
+        const { open, check, apply } = editorActions(dom);
+        let requests = 0;
+
+        dom.window.navigator.locks = {
+            async request(name, options, action) {
+                requests++;
+                action({ name });
+
+                throw new Error('Permission denied to access property "then"');
+            },
+        };
+
+        open('defaults');
+        check('No likes');
+        await apply();
+        expect(requests).to.equal(1);
+        expect(storage.read().settings.shared.groups).to.deep.equal([['unliked']]);
+        expect(dom.visibleCards()).to.have.length(1);
+        expect(dom.get('dialog')).to.be.null;
     });
 
     it('reviews private paste as literal text without saving or interpreting markup', async () => {

@@ -25,6 +25,24 @@ describe('Applying manager preferences', () => {
         dom.dispose();
     });
 
+    it('keeps the draft and skips the write when a lock request fails before its callback', async () => {
+        start();
+        dom.window.navigator.locks = {
+            async request() {
+                throw new Error('Lock request failed');
+            },
+        };
+
+        editor.open('defaults');
+        editor.check('No comments');
+        await editor.apply();
+        expect(get('footer .aff-error').textContent).to.equal('Lock request failed');
+        expect(manager.values.size).to.equal(0);
+        expect(dom.visibleCards()).to.have.length(1);
+        expect(editor.choice('No comments').checked).to.be.true;
+        expect(get('dialog').inert).to.be.false;
+    });
+
     for (const [status, value, warning] of [
         ['empty', undefined, ''],
         ['unavailable', undefined, 'permissions'],
