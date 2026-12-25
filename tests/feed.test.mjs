@@ -379,6 +379,26 @@ describe('Loading the current batch', () => {
         expect(card.hasAttribute('data-anilist-feed-filtered')).to.be.false;
     });
 
+    it('accepts a reused card after its previous view’s delayed ID changes to another activity', async () => {
+        dom = createEditorDom({ initial: defaultSettings(), cards: viewHeader + activities.text.repeat(2) });
+        const { get, all, clock, clicks, flush } = dom;
+        const [reused, removed] = all('.activity-entry');
+
+        clock.tick(200);
+        selectView(get('.feed-type-toggle').lastElementChild);
+        await flush();
+        reused.dataset.activityId = '12';
+        await flush();
+        clock.tick(200);
+        expect(clicks).to.be.empty;
+        removed.remove();
+        reused.dataset.activityId = '13';
+        await flush();
+        clock.tick(200);
+        expect(clicks).to.have.length(1);
+        expect(get('.aff-loading').textContent).to.include('1 of 2 found');
+    });
+
     it('restarts on a native view change and ends the previous search immediately, including on an empty view', async () => {
         dom = createEditorDom({
             route: '/anime/1/Cowboy-Bebop/social',
@@ -486,6 +506,25 @@ describe('Loading the current batch', () => {
         return card;
     }
 
+    it('remembers a page response even if its activity disappears before loading settles', async () => {
+        dom = createEditorDom({ initial: defaultSettings(), cards: activities.text.repeat(2) });
+        const { get, feed, clock, clicks, flush } = dom;
+        const fresh = discussion(12);
+
+        clock.tick(200);
+        get('.load-more').click();
+        feed.append(fresh);
+        get('.scroller').remove();
+        await flush();
+        clock.tick(50);
+        fresh.remove();
+        await flush();
+        clock.tick(100);
+        expect(get('.aff-feed-status').textContent).to.include('No more results').and.to.include('0 of 2 found · new activities');
+        expect(clicks).to.have.length(1);
+        expect(clock.countTimers()).to.equal(0);
+    });
+
     it('reports the end of a timed-out batch only after a new activity arrives and pagination ends', async () => {
         dom = createEditorDom({ initial: defaultSettings() });
         const { get, feed, clock, clicks, flush } = dom;
@@ -502,7 +541,9 @@ describe('Loading the current batch', () => {
         expect(get('.aff-feed-status').textContent).to.include('Loading timed out');
         expect(get('.aff-retry')).to.be.null;
         feed.after(trigger);
-        feed.append(discussion(3));
+        const late = discussion(3);
+
+        feed.append(late);
         await flush();
         expect(get('.aff-retry')).to.exist;
         expect(get('.aff-feed-status').textContent).to.include('1 of 2 found · new activities');
@@ -510,6 +551,9 @@ describe('Loading the current batch', () => {
         await flush();
         expect(get('.aff-feed-status').textContent).to.include('No more results').and.to.include('1 of 2 found · new activities');
         expect(get('.aff-retry, .aff-loading')).to.be.null;
+        late.remove();
+        await flush();
+        expect(get('.aff-feed-status').textContent).to.include('No more results').and.to.include('0 of 2 found · new activities');
         expect(clock.countTimers()).to.equal(0);
         expect(clicks).to.have.length(1);
     });
@@ -532,32 +576,82 @@ describe('Loading the current batch', () => {
         expect(clock.countTimers()).to.equal(0);
     });
 
-    for (const originalFirst of [true, false]) {
-        it('keeps waiting when the original gets its ID ' + (originalFirst ? 'before' : 'after') + ' a redraw', async () => {
+    for (const [first, delay] of [['original', 0], ['redraw', 0], ['original', 50], ['redraw', 50]]) {
+        it(`keeps waiting when the ${first} gets its ID first and the other copy follows ${delay} ms later`, async () => {
             dom = createEditorDom({ initial: defaultSettings(), cards: activities.text.repeat(2) });
             const { get, feed, clock, clicks, flush } = dom;
             const original = feed.firstElementChild;
             const copy = original.cloneNode(true);
+            const [earlier, later] = first === 'original' ? [original, copy] : [copy, original];
 
             clock.tick(200);
             get('.load-more').click();
+            markCopies([earlier]);
+            feed.append(copy);
 
-            if (originalFirst) {
-                markCopies([original, copy]);
-                feed.append(copy);
-            } else {
-                feed.append(copy);
-                markCopies([copy, original]);
+            if (delay) {
+                await flush();
+                clock.tick(delay);
             }
 
+            markCopies([later]);
             await flush();
-            clock.tick(200);
+            clock.tick(200 - delay);
             expect(get('.aff-loading').textContent).to.include('0 of 2 found · new activities');
             expect(clicks).to.have.length(1);
             clock.tick(14800);
             expect(get('.aff-feed-status').textContent).to.include('Loading timed out');
         });
     }
+
+    it('preserves the original timeout when an apparent response repeats the previous page of the same batch', async () => {
+        dom = createEditorDom({ initial: defaultSettings(), cards: activities.text.repeat(2) });
+        const { get, feed, append, clock, clicks, flush } = dom;
+
+        clock.tick(200);
+        get('.load-more').click();
+        await append(activities.text);
+        clock.tick(150);
+        expect(clicks).to.have.length(2);
+        const previous = feed.lastElementChild;
+
+        clock.tick(14900);
+        await append(activities.text);
+        clock.tick(50);
+        markCopies([previous, feed.lastElementChild]);
+        await flush();
+        clock.tick(49);
+        expect(get('.aff-loading').textContent).to.include('1 of 2 found · new activities');
+        clock.tick(1);
+        expect(get('.aff-feed-status').textContent).to.include('Loading timed out');
+        expect(clicks).to.have.length(2);
+        expect(clock.countTimers()).to.equal(0);
+    });
+
+    it('honors a genuinely new hidden card that arrives with a redraw just before the deadline', async () => {
+        const initial = defaultSettings();
+
+        initial.shared.groups = [['uncommented']];
+        dom = createEditorDom({ initial, cards: activities.text });
+        const { get, all, append, clock, clicks, flush } = dom;
+
+        clock.tick(150);
+        expect(clicks).to.have.length(1);
+        clock.tick(14900);
+        await append(activities.text + activities.uncommented);
+        expect(clock.countTimers()).to.equal(1);
+        const [original, copy, fresh] = all('.activity-entry');
+
+        clock.tick(50);
+        markCopies([original, copy]);
+        fresh.dataset.activityId = '456';
+        await flush();
+        clock.tick(100);
+        expect(clicks).to.have.length(2);
+        expect(get('.aff-loading').textContent).to.include('1 of 2 found');
+        get('.anilist-feed-cancel').click();
+        expect(clock.countTimers()).to.equal(0);
+    });
 
     for (const redraw of [false, true]) {
         it('counts unique new activity links when AniList ' + (redraw ? 'redraws' : 'repeats') + ' existing cards', async () => {

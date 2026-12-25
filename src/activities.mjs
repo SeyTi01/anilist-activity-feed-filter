@@ -49,14 +49,25 @@ export class ActivityBatches {
         this.entries = new Set();
         this.byId = new Map();
         this.batch = 0;
+        this.request = 0;
+        this.arrivalCount = 0;
     }
 
     startBatch() {
         this.batch++;
     }
 
+    startRequest() {
+        this.request++;
+        this.arrivalCount = 0;
+    }
+
     get hasCards() {
         return this.entries.size > 0;
+    }
+
+    get hasResponse() {
+        return this.arrivalCount > 0;
     }
 
     recordCard(entry, arrivals) {
@@ -65,28 +76,43 @@ export class ActivityBatches {
         const key = activityKey(entry);
 
         if (stale && (stale.key === key || stale.key === entry)) {
+            // Remember a delayed ID so a later reuse of this node can start the new view.
+            stale.key = key;
+
             return;
         }
 
         const previous = this.cards.get(entry);
+
+        this.entries.add(entry);
+
+        if (previous?.key === key) {
+            return;
+        }
+
         const known = this.byId.get(key);
-        const activity = known ?? { key, batch: this.batch };
+        const activity = known ?? { key, batch: this.batch, request: this.request };
 
         if (previous?.key === entry) {
-            // A redraw can get its ID before the original. All copies share the earliest batch.
+            // Removing a card cannot undo a response. Merging two identities can.
+            if (known && (known.request === this.request || previous.request === this.request)) {
+                this.arrivalCount--;
+            }
+
             activity.batch = Math.min(activity.batch, previous.batch);
+            activity.request = Math.min(activity.request, previous.request);
             arrivals.delete(key);
         } else if (!known) {
+            this.arrivalCount++;
             arrivals.add(key);
         }
 
-        if (key !== entry) {
+        if (!known && key !== entry) {
             this.byId.set(key, activity);
         }
 
         this.cards.set(entry, activity);
         this.previousView?.delete(entry);
-        this.entries.add(entry);
     }
 
     update(feed, entries, removed) {

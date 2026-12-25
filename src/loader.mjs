@@ -68,16 +68,13 @@ export class FeedLoader {
             return;
         }
 
-        // The last page and removal of its scroller can arrive in separate updates.
-        if (this.state === 'timeout' && arrived) {
-            this.lateArrival = true;
-        }
-
         if (this.state === 'cancelled' || this.state === 'timeout') {
             return this.showResult();
         }
 
-        if (this.state === 'limit' || (this.state === 'waiting' && !arrived)) {
+        const pending = this.state === 'waiting' || this.state === 'settling';
+
+        if (this.state === 'limit' || (pending && !this.activities.hasResponse)) {
             const counts = this.counts();
 
             if (this.state === 'limit' && (!trigger || counts.visible >= counts.target)) {
@@ -85,9 +82,13 @@ export class FeedLoader {
             }
 
             this.ui.update(counts);
-            this.updateScroll();
 
-            return;
+            // A late ID can reveal that the apparent page was just a redraw.
+            if (this.state === 'settling') {
+                this.armTimeout();
+            }
+
+            return this.updateScroll();
         }
 
         if (!this.viewReady()) {
@@ -95,8 +96,8 @@ export class FeedLoader {
         }
 
         // Keep the batch eligible for delayed markdown and late pagination controls.
-        if (arrived || !this.timer) {
-            this.state = 'ready';
+        if (this.state === 'waiting' || arrived || !this.timer) {
+            this.state = pending ? 'settling' : 'ready';
             this.ui.offerScroll(null);
             this.schedule(BATCH_DELAY_MS, () => this.continueLoading());
         }
@@ -112,13 +113,24 @@ export class FeedLoader {
         this.timer = this.window.setTimeout(action, delay);
     }
 
-    waitForPage(trigger, counts = this.counts()) {
+    armTimeout() {
+        const remaining = Math.ceil(this.deadline - this.window.performance.now());
+
+        if (remaining <= 0) {
+            return this.stop('timeout');
+        }
+
         this.state = 'waiting';
-        this.lateArrival = false;
+        this.schedule(remaining, () => this.stop('timeout'));
+    }
+
+    waitForPage(trigger, counts = this.counts()) {
+        this.activities.startRequest();
+        this.deadline = this.window.performance.now() + PAGE_TIMEOUT_MS;
         this.trigger = trigger;
+        this.armTimeout();
         this.ui.show(counts);
         this.updateScroll();
-        this.schedule(PAGE_TIMEOUT_MS, () => this.stop('timeout'));
     }
 
     updateScroll() {
@@ -142,8 +154,9 @@ export class FeedLoader {
     }
 
     showResult(counts = this.counts()) {
+        // The last page and removal of its scroller can arrive in separate updates.
         const ended = !this.trigger;
-        const timedOut = this.state === 'timeout' && !(this.lateArrival && ended);
+        const timedOut = this.state === 'timeout' && !(this.activities.hasResponse && ended);
         const canRetry = timedOut && this.trigger && this.viewReady();
 
         this.ui.showResult(this.feed, counts, {
@@ -164,6 +177,10 @@ export class FeedLoader {
 
     continueLoading() {
         this.timer = null;
+
+        if (this.state === 'settling') {
+            this.state = 'ready';
+        }
 
         if (this.state !== 'ready' || !this.isCurrent()) {
             return this.stop();

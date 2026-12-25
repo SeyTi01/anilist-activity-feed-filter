@@ -29,7 +29,7 @@ export function createFeedDom({ route = '/home', cards = '', after = scroller, r
     const get = selector => document.querySelector(selector);
     const all = selector => Array.from(document.querySelectorAll(selector));
     const feed = get('.activity-feed');
-    const clock = withGlobal(window).install({ toFake: ['setTimeout', 'clearTimeout'] });
+    const clock = withGlobal(window).install({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     const observers = trackObservers(window);
     const clicks = [];
     const errors = [];
