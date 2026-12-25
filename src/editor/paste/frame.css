@@ -1,0 +1,40 @@
+html,
+body {
+    margin: 0;
+    height: 100%;
+}
+
+html {
+    color-scheme: light;
+    --focus: #08669e;
+}
+
+html[data-theme="dark"] {
+    color-scheme: dark;
+    --focus: #7cd0ff;
+}
+
+textarea {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 10px;
+    resize: none;
+    border: 1px solid GrayText;
+    border-radius: 6px;
+    background: transparent;
+    color: CanvasText;
+    font: 14px/1.4 sans-serif;
+}
+
+textarea::placeholder {
+    color: inherit;
+    opacity: .72;
+}
+
+textarea:focus {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+}

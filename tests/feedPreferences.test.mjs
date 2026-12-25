@@ -22,8 +22,7 @@ describe('Choosing filters for each feed', () => {
         dom = createEditorDom({ cards });
         const { open, get, all, change, document } = dom;
 
-        open();
-        get('#aff-tab-preferences').click();
+        open('preferences');
         const feeds = all('.aff-feed-mode').map(select => select.getAttribute('aria-label'));
 
         expect(feeds).to.deep.equal(['Home', 'Anime & manga Social', 'User profiles', 'Signed-out home']);
@@ -54,7 +53,7 @@ describe('Choosing filters for each feed', () => {
                 expect(!!get('.aff-edit-defaults')).to.equal(value === 'default');
             }
 
-            get('#aff-tab-preferences').click();
+            dom.selectTab('preferences');
         }
     });
 
@@ -72,10 +71,10 @@ describe('Choosing filters for each feed', () => {
         expect(get('.aff-scope').textContent).to.equal('Changes apply to Home and Anime & manga Social.');
         expect(get('.aff-feed-mode, .aff-copy-defaults')).to.be.null;
         check('GIFs');
-        get('#aff-tab-preferences').click();
+        dom.selectTab('preferences');
         change('[aria-label="Home"]', 'custom');
         change('[aria-label="User profiles"]', 'default');
-        get('#aff-tab-defaults').click();
+        dom.selectTab('defaults');
         expect(get('.aff-scope').textContent).to.equal('Changes apply to User profiles and Anime & manga Social.');
         check('No comments');
         expect(get('.aff-count').textContent).to.include('Home preview').and.to.include('2 of 3');
@@ -98,8 +97,7 @@ describe('Choosing filters for each feed', () => {
         dom = createEditorDom({ cards, initial: defaultSettings() });
         const { get, open, check, change, apply, manager, visibleCards } = dom;
 
-        open();
-        get('#aff-tab-preferences').click();
+        open('preferences');
         expect(get('[aria-label="Signed-out home"]').value).to.equal('disabled');
         change('[aria-label="Signed-out home"]', 'custom');
         get('[aria-label="Edit Signed-out home filters"]').click();
@@ -124,8 +122,7 @@ describe('Choosing filters for each feed', () => {
         dom = createEditorDom({ cards, initial });
         const { get, open, change, check, apply, manager } = dom;
 
-        open();
-        get('#aff-tab-preferences').click();
+        open('preferences');
         const profiles = '[aria-label="User profiles"]';
 
         expect(get(profiles + ' [value="custom"]').textContent).to.equal('Custom');
@@ -139,7 +136,7 @@ describe('Choosing filters for each feed', () => {
         expect(dom.document.activeElement).to.equal(get('.aff-undo-draft'));
         get('.aff-undo-draft').click();
         expect(dom.all('.aff-choices :checked').map(node => node.parentElement.textContent)).to.deep.equal(['Images', 'GIFs']);
-        get('#aff-tab-preferences').click();
+        dom.selectTab('preferences');
         get('[aria-label="Copy defaults to User profiles"]').click();
         expect(get('.aff-undo-bar').textContent).to.include('Copied defaults to User profiles');
         expect(manager.storage.read().settings).to.deep.equal(initial);
@@ -157,13 +154,13 @@ describe('Choosing filters for each feed', () => {
         get('.aff-pause').click();
         open();
         expect(get('.aff-count').textContent).to.include('Home after resuming').and.to.include('2 of 3');
-        get('#aff-tab-preferences').click();
+        dom.selectTab('preferences');
         change('[aria-label="User profiles"]', 'custom');
         expect(get('.aff-primary').textContent).to.equal('Apply');
         await apply();
         expect(get('.aff-state').textContent).to.equal('Paused');
         expect(visibleCards()).to.have.length(3);
-        dom.openDefaults();
+        dom.open('defaults');
         check('No comments');
         expect(get('.aff-primary').textContent).to.equal('Apply & resume');
         expect(get('.aff-changes').textContent).to.equal('Affected feeds · Home and Anime & manga Social');
@@ -178,21 +175,17 @@ describe('Choosing filters for each feed', () => {
 
         clock.tick(200);
         get('.load-more').click();
-        open();
-        get('#aff-tab-preferences').click();
+        open('preferences');
         change('[aria-label="User profiles"]', 'custom');
         await apply();
         expect(get('.aff-loading').textContent).to.include('0 of 2 found · new');
-        feed.insertAdjacentHTML('beforeend', activities.text);
-        await flush();
-        clock.tick(200);
+        await dom.append(activities.text, { tick: 200 });
         expect(clicks).to.have.length(2);
         expect(get('.aff-loading').textContent).to.include('1 of 2 found · new');
         get('.anilist-feed-cancel').click();
         feed.replaceChildren(feed.lastElementChild);
         await flush();
-        open();
-        get('#aff-tab-preferences').click();
+        open('preferences');
         change('[aria-label="User profiles"]', 'disabled');
         expect(get('.aff-primary').textContent).to.equal('Apply');
         await apply();
@@ -211,14 +204,14 @@ describe('Choosing filters for each feed', () => {
 
         open();
         change(mode, 'custom');
-        get('#aff-tab-defaults').click();
+        dom.selectTab('defaults');
         check('Keywords');
-        get('#aff-tab-preferences').click();
+        dom.selectTab('preferences');
         expect(get('.aff-count').textContent).to.include('Finish the rule');
         expect(get('[aria-label="Copy defaults to Home"]').disabled).to.be.true;
         get('[aria-label="Edit Home filters"]').click();
         expect(get('.aff-copy-defaults').disabled).to.be.true;
-        get('#aff-tab-preferences').click();
+        dom.selectTab('preferences');
         const profiles = '[aria-label="User profiles"]';
 
         expect(get(profiles).disabled).to.be.false;
@@ -228,7 +221,7 @@ describe('Choosing filters for each feed', () => {
         expect(document.activeElement).to.equal(get('.aff-keyword'));
         change('.aff-keyword', 'post');
         expect(get('.aff-changes').textContent).to.include('User profiles');
-        get('#aff-tab-preferences').click();
+        dom.selectTab('preferences');
         expect(get(profiles + ' [value="custom"]').disabled).to.be.false;
         expect(get('[aria-label="Copy defaults to Home"]').disabled).to.be.false;
     });
@@ -240,7 +233,7 @@ describe('Choosing filters for each feed', () => {
         open();
         change(mode, 'custom');
         check('Keywords');
-        get('#aff-tab-preferences').click();
+        dom.selectTab('preferences');
         expect(get('[aria-label="Home"]').disabled).to.be.true;
         const edit = get('[aria-label="Edit Home filters"]');
 
@@ -260,8 +253,7 @@ describe('Choosing filters for each feed', () => {
         dom = createEditorDom({ cards, manager });
         const { get, open, change, document, apply } = dom;
 
-        open();
-        get('#aff-tab-preferences').click();
+        open('preferences');
         change('[aria-label="User profiles"]', 'custom');
         expect(document.activeElement).to.equal(get('[aria-label="Edit User profiles filters"]'));
         document.activeElement.click();
@@ -294,7 +286,7 @@ describe('Choosing filters for each feed', () => {
         expect(visibleCards()).to.deep.equal([gif, text]);
         navigate('/home');
         expect(visibleCards()).to.deep.equal([uncommented, text]);
-        dom.openDefaults();
+        dom.open('defaults');
         expect(get('.aff-scope').textContent).to.include('Changes apply to Home.');
         check('Text only');
         await apply();
@@ -325,12 +317,11 @@ describe('Choosing filters for each feed', () => {
 
         initial.shared.groups = [['uncommented']];
         dom = createEditorDom({ initial, cards: activities.uncommented });
-        const { open, get, all, manager, change, apply, clock, visibleCards, feed, flush } = dom;
+        const { open, get, all, manager, change, apply, clock, visibleCards } = dom;
 
         clock.tick(200);
         expect(get('.anilist-feed-cancel').hidden).to.be.false;
-        open();
-        get('#aff-tab-preferences').click();
+        open('preferences');
         expect(all('.aff-feed-mode')).to.have.length(4);
         change('[aria-label="Home"]', 'disabled');
         change('[aria-label="Anime & manga Social"]', 'disabled');
@@ -340,9 +331,7 @@ describe('Choosing filters for each feed', () => {
         expect(visibleCards()).to.have.length(1);
         expect(clock.countTimers()).to.equal(0);
         expect(get('.anilist-feed-cancel, .anilist-feed-limit')).to.be.null;
-        feed.insertAdjacentHTML('beforeend', activities.uncommented);
-        await flush();
-        clock.tick(200);
+        await dom.append(activities.uncommented, { tick: 200 });
         expect(dom.clicks).to.have.length(1);
         expect(visibleCards()).to.have.length(2);
 
@@ -367,12 +356,12 @@ describe('Choosing filters for each feed', () => {
 
     it('validates the shared target and uses only new visible results on manual batches', async () => {
         dom = createEditorDom({ cards: activities.text + activities.gif, route: social });
-        const { get, openDefaults, check, apply, change, clock, clicks, feed, flush, manager } = dom;
+        const { get, open, check, apply, change, clock, clicks, manager } = dom;
         const target = 'input[type="number"]';
 
-        openDefaults();
+        open('defaults');
         check('No comments');
-        get('#aff-tab-preferences').click();
+        dom.selectTab('preferences');
         expect(get(target).value).to.equal('2');
         expect(get('.aff-body').textContent).to.include('all enabled feeds');
 
@@ -390,18 +379,12 @@ describe('Choosing filters for each feed', () => {
         expect(manager.storage.read().settings.targetLoadCount).to.equal(3);
         clock.tick(200);
         expect(clicks).to.have.length(1);
-        feed.insertAdjacentHTML('beforeend', activities.text + activities.uncommented);
-        await flush();
-        clock.tick(200);
+        await dom.append(activities.text + activities.uncommented, { tick: 200 });
         expect(clock.countTimers()).to.equal(0);
         get('.load-more').click();
-        feed.insertAdjacentHTML('beforeend', activities.text + activities.text);
-        await flush();
-        clock.tick(200);
+        await dom.append(activities.text + activities.text, { tick: 200 });
         expect(clicks).to.have.length(3);
-        feed.insertAdjacentHTML('beforeend', activities.text);
-        await flush();
-        clock.tick(200);
+        await dom.append(activities.text, { tick: 200 });
         expect(clock.countTimers()).to.equal(0);
         expect(clicks).to.have.length(3);
     });

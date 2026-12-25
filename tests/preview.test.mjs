@@ -1,7 +1,7 @@
 import { expect } from 'chai';
 import { activityKey } from '../src/loader.mjs';
 import { defaultSettings } from '../src/settings.mjs';
-import { activities, createEditorDom, image, listActivity, textActivity } from './fixtures/index.mjs';
+import { activities, createEditorDom, image, listActivity, markCopies, textActivity } from './fixtures/index.mjs';
 
 async function toggle(details) {
     const changed = new Promise(resolve => details.addEventListener('toggle', resolve, { once: true }));
@@ -67,7 +67,7 @@ describe('Rule match details', () => {
 
     it('reveals examples inside the results without scrolling the dialog to the toggle', async () => {
         dom = createEditorDom({ cards: activities.uncommented, after: '' });
-        const { window, document, get, openDefaults, check, clock } = dom;
+        const { window, document, get, open, check, clock } = dom;
         const scrolled = [];
         const resize = simulateLayout(window);
 
@@ -75,7 +75,7 @@ describe('Rule match details', () => {
             scrolled.push(this);
         };
 
-        openDefaults();
+        open('defaults');
         check('No comments');
         const panel = get('.aff-breakdown');
         const heading = panel.querySelector('summary');
@@ -109,14 +109,11 @@ describe('Rule match details', () => {
         initial.shared.groups = [['images'], ['images', 'unliked'], ['unliked'], ['containsStrings']];
         initial.shared.keywords = [['other'], ['Star', '月']];
         dom = createEditorDom({ initial, cards: post + post + textActivity('Star 月', { message: true }) + listActivity('Star'), after: '' });
-        const { get, all, openDefaults, check, apply, manager, visibleCards } = dom;
+        const { get, all, open, check, apply, manager, visibleCards } = dom;
         const before = new Map(manager.values);
 
-        for (const card of all('.activity-entry').slice(0, 2)) {
-            card.dataset.activityId = '123';
-        }
-
-        openDefaults();
+        markCopies(all('.activity-entry').slice(0, 2));
+        open('defaults');
         expect(get('.aff-count').textContent).to.include('1 of 3');
         expect(get('.aff-summary').textContent).to.include('1 more');
         expect(all('.aff-rule-counts li')).to.be.empty;
@@ -142,9 +139,9 @@ describe('Rule match details', () => {
         const post = textActivity('&lt;img src=x&gt; 🌙' + 'Long excerpt '.repeat(8) + 'private ending');
 
         dom = createEditorDom({ cards: post.repeat(7) });
-        const { get, all, openDefaults, check, flush, clicks, manager, document, feed } = dom;
+        const { get, all, open, check, flush, clicks, manager, document, feed } = dom;
 
-        openDefaults();
+        open('defaults');
         check('Text only');
         const panel = get('.aff-breakdown');
 
@@ -181,13 +178,10 @@ describe('Rule match details', () => {
 
     it('reports a matching copy even when another rendering of that same activity remains visible', async () => {
         dom = createEditorDom({ cards: activities.text + activities.images, after: '' });
-        const { get, all, openDefaults, check } = dom;
+        const { get, all, open, check } = dom;
 
-        for (const card of all('.activity-entry')) {
-            card.dataset.activityId = '123';
-        }
-
-        openDefaults();
+        markCopies(all('.activity-entry'));
+        open('defaults');
         check('Images');
         expect(get('.aff-count').textContent).to.include('1 of 1 visible').and.not.to.include('No matches');
         await toggle(get('.aff-breakdown'));
@@ -202,10 +196,7 @@ describe('Rule match details', () => {
         dom = createEditorDom({ initial, cards: textActivity('Alpha') + textActivity('Beta' + image), after: '' });
         const { get, all, open, flush } = dom;
 
-        for (const card of all('.activity-entry')) {
-            card.dataset.activityId = '123';
-        }
-
+        markCopies(all('.activity-entry'));
         open();
         await toggle(get('.aff-breakdown'));
         await toggle(get('.aff-reasons'));
@@ -221,16 +212,15 @@ describe('Rule match details', () => {
 
     it('updates zero counts as matching activities arrive and clears explanations for incomplete drafts', async () => {
         dom = createEditorDom({ cards: activities.text, after: '' });
-        const { get, openDefaults, check, feed, flush } = dom;
+        const { get, open, check } = dom;
 
-        openDefaults();
+        open('defaults');
         expect(get('.aff-breakdown').hidden).to.be.true;
         check('Images');
         await toggle(get('.aff-breakdown'));
         expect(get('.aff-rule-counts strong').textContent).to.equal('0');
         expect(get('.aff-reasons').hidden).to.be.true;
-        feed.insertAdjacentHTML('beforeend', textActivity('Later' + image));
-        await flush();
+        await dom.append(textActivity('Later' + image));
         expect(get('.aff-rule-counts strong').textContent).to.equal('1');
         expect(get('.aff-reasons').hidden).to.be.false;
         await toggle(get('.aff-reasons'));

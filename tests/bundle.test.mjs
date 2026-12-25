@@ -3,11 +3,41 @@ import fs from 'node:fs';
 import path from 'node:path';
 import pkg from '../package.json' with { type: 'json' };
 import { defaultSettings } from '../src/index.mjs';
-import { activities, createFeedDom, createManager } from './fixtures/index.mjs';
+import { activities, feedHeading, createFeedDom, createManager, pasteBackup } from './fixtures/index.mjs';
 
 const script = fs.readFileSync(path.join(import.meta.dirname, '../out/activityFeedFilter.user.js'), 'utf8');
 
 describe('Bundled userscript', () => {
+    let dom;
+
+    function runBundle({ cards, api = {} }) {
+        dom = createFeedDom({ runScripts: 'outside-only', cards });
+
+        for (const [name, method] of Object.entries(api)) {
+            dom.window['GM_' + name] = method;
+        }
+
+        dom.window.eval(script);
+
+        return dom;
+    }
+
+    function pasteAndReadSubject(dom, text) {
+        dom.get('.aff-import').click();
+        pasteBackup(dom, text);
+
+        // Capture the subject as review or error receives focus. A later feed
+        // observer matches the route and would mask a retained paste.
+        return new Promise((resolve) => {
+            dom.document.addEventListener('focusin', () => resolve(dom.window.RegExp.input), { once: true });
+        });
+    }
+
+    afterEach(() => {
+        dom?.dispose();
+        dom = null;
+    });
+
     it('ships a browser entry point with the package version', () => {
         expect(script).to.match(/^\/\/ ==UserScript==/);
         expect(script.match(/^\/\/ @name\s+(.+)$/m)[1]).to.equal('Anilist: Activity-Feed Filter');
@@ -24,61 +54,64 @@ describe('Bundled userscript', () => {
     });
 
     it('leaves the feed untouched and the editor reachable when no grants are present', async () => {
-        const { window, clock, clicks, visibleCards, dispose } = createFeedDom({ runScripts: 'outside-only', cards: activities.unliked });
+        const { get, clock, clicks, visibleCards } = runBundle({ cards: activities.unliked });
 
-        try {
-            window.eval(script);
-            await clock.tickAsync(200);
-            expect(visibleCards()).to.have.length(1);
-            expect(clicks).to.be.empty;
-            window.document.querySelector('.aff-open').click();
-            expect(window.document.querySelector('.aff-notice').textContent).to.include('permissions');
-        } finally {
-            dispose();
-        }
+        await clock.tickAsync(200);
+        expect(visibleCards()).to.have.length(1);
+        expect(clicks).to.be.empty;
+        get('.aff-open').click();
+        expect(get('.aff-notice').textContent).to.include('permissions');
+    });
+
+    it('reviews private paste as literal text without saving or interpreting markup', async () => {
+        const { api, values } = createManager();
+        const dom = runBundle({ api });
+        const backup = defaultSettings();
+        const keyword = '<em>word</em> & `phrase`';
+
+        backup.shared.keywords = [[keyword]];
+        const subject = await pasteAndReadSubject(dom, JSON.stringify(backup));
+
+        expect(subject).not.to.include(keyword);
+        expect(dom.get('.aff-paste-host')).to.be.null;
+        expect(dom.get('.aff-review em')).to.be.null;
+        expect(dom.get('.aff-review').textContent).to.include(keyword);
+        expect(values.size).to.equal(0);
+    });
+
+    it('clears rejected 1.x source from RegExp.input before showing the error', async () => {
+        const { api } = createManager();
+        const dom = runBundle({ api });
+        const subject = await pasteAndReadSubject(dom, 'const config = { remove: privateExample() };');
+
+        expect(dom.get('.aff-body .aff-error').textContent).to.include('literal values');
+        expect(subject).not.to.include('privateExample');
     });
 
     it('does not register competing observers if two managers run the same bundle', async () => {
-        const { window, document, observers, clock, dispose } = createFeedDom({
-            runScripts: 'outside-only',
-            cards: '<h2 class="section-header">Recent activity</h2>' + activities.text,
-        });
+        const cards = feedHeading + activities.text;
+        const { window, all, observers, clock } = runBundle({ cards });
+        const count = observers.length;
 
-        try {
-            window.eval(script);
-            const count = observers.length;
-
-            window.eval(script);
-            expect(observers).to.have.length(count);
-            await clock.tickAsync(10);
-            expect(document.querySelectorAll('.aff-controls')).to.have.length(1);
-        } finally {
-            dispose();
-        }
+        window.eval(script);
+        expect(observers).to.have.length(count);
+        await clock.tickAsync(10);
+        expect(all('.aff-controls')).to.have.length(1);
     });
 
     it('loads the default number of visible activities after defaults have been confirmed', async () => {
-        const { window, feed, clock, clicks, visibleCards, dispose } = createFeedDom({ runScripts: 'outside-only' });
         const defaults = defaultSettings();
         const { api, commands } = createManager(defaults);
+        const { append, clock, clicks, visibleCards } = runBundle({ api });
         const target = defaults.targetLoadCount;
 
-        try {
-            for (const [name, method] of Object.entries(api)) {
-                window['GM_' + name] = method;
-            }
+        expect(commands.size).to.equal(1);
 
-            window.eval(script);
-            expect(commands.size).to.equal(1);
-
-            for (let count = 1; count <= target; count++) {
-                feed.insertAdjacentHTML('beforeend', count === 1 ? activities.unliked : activities.uncommented);
-                await clock.tickAsync(200);
-                expect(visibleCards()).to.have.length(count);
-                expect(clicks).to.have.length(Math.min(count, target - 1));
-            }
-        } finally {
-            dispose();
+        for (let count = 1; count <= target; count++) {
+            await append(count === 1 ? activities.unliked : activities.uncommented);
+            await clock.tickAsync(200);
+            expect(visibleCards()).to.have.length(count);
+            expect(clicks).to.have.length(Math.min(count, target - 1));
         }
     });
 });

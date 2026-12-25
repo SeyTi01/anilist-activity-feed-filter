@@ -1,23 +1,46 @@
+import { createFilterControls } from '../src/controls.mjs';
+import { createUi } from '../src/dom.mjs';
+import { openEditor } from '../src/editor/editor.mjs';
+import { showReview } from '../src/editor/review.mjs';
+import { ruleSummary } from '../src/editor/ruleDescriptions.mjs';
 import { createRuleFilter } from '../src/filter.mjs';
 import { defaultSettings, effectiveRules, feedSettingsChanged } from '../src/settings.mjs';
-import { listActivity, textActivity, youtube } from '../tests/fixtures/activities.mjs';
-import { createFilterControls, elements } from '../src/editor/controls.mjs';
-import { openEditor } from '../src/editor/editor.mjs';
-import { ruleSummary } from '../src/editor/rules.mjs';
-import { renderTransfer } from '../src/editor/transfer.mjs';
 import { createLoadingPrompt } from '../src/ui.mjs';
+import { createActivityCards } from '../tests/fixtures/cards.mjs';
 
+async function loadTemplate(path) {
+    const response = await fetch(new URL(path, import.meta.url));
+
+    if (!response.ok) {
+        throw new Error(`Could not load ${path}`);
+    }
+
+    return response.text();
+}
+
+const templates = await Promise.all([
+    loadTemplate('../src/feed.html'),
+    loadTemplate('../src/editor/editor.html'),
+    loadTemplate('../src/editor/rules.html'),
+    loadTemplate('../src/editor/transfer.html'),
+    loadTemplate('../tests/fixtures/cards.html'),
+    loadTemplate('./demo.html'),
+]);
+
+const ui = createUi(document, ...templates);
+const samples = sampleCards();
 const route = document.querySelector('#demo-feed');
 const feed = document.querySelector('.activity-feed');
 const prompt = document.querySelector('#demo-prompt');
 const empty = document.querySelector('#demo-empty');
 const dark = document.querySelector('#demo-dark');
-const loading = createLoadingPrompt(document, {
+const loading = createLoadingPrompt(ui, {
+    focusFilters: () => controls.focus(),
     onStop: stopSearch,
     onChange: () => editor?.refresh(),
 });
 
-const controls = createFilterControls(document, {
+const controls = createFilterControls(ui, {
     onOpen: open,
     onPause() {
         paused = !paused;
@@ -39,28 +62,30 @@ function getCards() {
     return feed.querySelectorAll('.activity-entry');
 }
 
+function sampleCards() {
+    const { listActivity, textActivity } = createActivityCards(ui);
+    const { still, gif } = ui.view('sample-images');
+    const youtube = ui.view('activity-youtube').root;
+    const cards = [
+        listActivity('Cowboy Bebop', { name: 'Kira', replies: 0, likes: 3 }),
+        textActivity('That opening theme is unforgettable.', { name: 'Ren', replies: 4, likes: 6 }),
+        textActivity(['A favorite frame from episode 1.', still], { name: 'Mika', replies: 2, likes: 0 }),
+        listActivity('Cowboy Bebop', { name: 'Ari', manga: true, replies: 0, likes: 0 }),
+        textActivity([youtube, 'Opening theme live'], { name: 'Sam', replies: 2 }),
+        textActivity(['A GIF from the opening.', gif], { name: 'Yuki', replies: 0 }),
+    ];
+
+    cards.forEach((card, index) => {
+        card.querySelector('.time').textContent = `${index * 5 + 2} minutes ago`;
+    });
+
+    return cards;
+}
+
 function drawCards() {
-    if (empty.checked) {
-        feed.textContent = 'No activities yet.';
-    } else {
-        const sample = [
-            listActivity('Cowboy Bebop', { replies: 0, likes: 3 }),
-            textActivity('That opening theme is unforgettable.', { replies: 4, likes: 6 }),
-            textActivity('A favorite frame from episode 1.<img src="./twilight.svg" alt="Mountain sunset">', { replies: 2, likes: 0 }),
-            listActivity('Cowboy Bebop', { manga: true, replies: 0, likes: 0 }),
-            textActivity(youtube + 'Opening theme live', { replies: 2 }),
-            textActivity('A GIF from the opening.<img src="./twilight.svg?format=gif" alt="Sample GIF">', { replies: 0 }),
-        ];
+    const cards = empty.checked ? ['No activities yet.'] : samples;
 
-        feed.innerHTML = sample.join('');
-        const names = ['Kira', 'Ren', 'Mika', 'Ari', 'Sam', 'Yuki'];
-
-        getCards().forEach((card, index) => {
-            card.querySelector('.name').textContent = names[index];
-            card.querySelector('.time').textContent = `${index * 5 + 2} minutes ago`;
-        });
-    }
-
+    feed.replaceChildren(...cards);
     update();
 }
 
@@ -78,54 +103,50 @@ function update() {
 }
 
 function sampleTransfer(options) {
-    const { container, getDraft, replaceDraft, review, openReview } = options;
-    const { element, button } = elements(document);
+    const { container, draft, beginReview, review } = options;
+    const { root, show, output } = ui.view('sample-export');
 
     if (review) {
-        renderTransfer(options, applied);
+        showReview(options, applied);
     } else {
-        container.append(
-            element('h3', '', 'Import 1.x settings'),
-            element('p', '', 'Try a sample 1.8.5 backup.'),
-            button('Review sample import', () => {
-                const sample = defaultSettings();
+        const { fragment, start } = ui.view('sample-import');
 
-                sample.shared.groups = [['images', 'unliked'], ['containsStrings']];
-                sample.shared.keywords = [['opening theme']];
-                sample.shared.caseSensitive = true;
-                sample.targetLoadCount = 4;
-                sample.feeds.profile.mode = 'default';
-                replaceDraft(sample, { label: 'sample import', warnings: [] });
-                openReview();
-            }, 'aff-primary'),
-        );
+        start.onclick = () => {
+            const sample = defaultSettings();
+
+            sample.shared.groups = [['images', 'unliked'], ['containsStrings']];
+            sample.shared.keywords = [['opening theme']];
+            sample.shared.caseSensitive = true;
+            sample.targetLoadCount = 4;
+            sample.feeds.profile.mode = 'default';
+            beginReview(sample, { label: 'sample import', warnings: [] });
+        };
+
+        container.append(fragment);
     }
 
-    container.append(
-        element('section', '', element('h3', '', 'Export preferences'), element('p', '', 'Preview the data a backup would contain.'), button('Show sample JSON', () => {
-            const output = element('textarea', '');
+    show.onclick = () => {
+        output.value = JSON.stringify(draft, null, 2);
+        output.hidden = false;
+        output.focus();
+    };
 
-            output.readOnly = true;
-            output.rows = 7;
-            output.setAttribute('aria-label', 'Sample preferences');
-            output.value = JSON.stringify(getDraft(), null, 2);
-            container.querySelector('textarea')?.remove();
-            container.append(output);
-            output.focus();
-        }, 'aff-link')),
-    );
+    container.append(root);
 }
 
 function open() {
     editor = openEditor({
-        document,
+        ui,
         settings: applied,
         feedName: route.value,
-        getCards,
-        canLoadMore: () => true,
-        isPaused: () => paused,
-        isSearching: loading.isSearching,
-        stopSearch,
+        feed: {
+            cards: getCards,
+            canLoadMore: () => true,
+            isPaused: () => paused,
+            isSearching: loading.isSearching,
+            focusControls: controls.focus,
+            stopSearch,
+        },
         onClose() {
             editor = null;
         },

@@ -1,14 +1,16 @@
 import { expect } from 'chai';
 import { convertLegacy, initializeApp } from '../src/index.mjs';
-import { activities, image, listActivity, textActivity, video, youtube, loadMore, scroller, settings, createFeedDom, createManager } from './fixtures/index.mjs';
+import { activities, image, listActivity, textActivity, video, youtube, emptyScroller, loadMore, scroller, settings, createFeedDom, createManager } from './fixtures/index.mjs';
 
 const { uncommented: liked, unliked } = activities;
-const flush = () => new Promise(resolve => setImmediate(resolve));
 
 describe('initializeApp', () => {
     let dom;
+    let stop;
     let document;
     let feed;
+    let append;
+    let flush;
     let clock;
     let clicks;
     let scrolls;
@@ -16,17 +18,12 @@ describe('initializeApp', () => {
 
     function start({ route, cards, after, remove = { unliked: true }, options, runOn } = {}) {
         dom = createFeedDom({ route, cards, after });
-        ({ document, feed, clock, clicks, visibleCards } = dom);
+        ({ document, feed, append, flush, clock, clicks, visibleCards } = dom);
         scrolls = 0;
         dom.window.addEventListener('scroll', () => scrolls++);
         const model = convertLegacy(settings({ remove, options, runOn }), '1.8.6').settings;
 
-        initializeApp(dom.window, createManager(model).api);
-    }
-
-    async function append(html) {
-        feed.insertAdjacentHTML('beforeend', html);
-        await flush();
+        stop = initializeApp(dom.window, createManager(model).api);
     }
 
     async function loadTenPages(card, lastPage = card) {
@@ -46,7 +43,10 @@ describe('initializeApp', () => {
         return document.querySelector('.anilist-feed-cancel');
     }
 
-    afterEach(() => dom.dispose());
+    afterEach(() => {
+        stop();
+        dom.dispose();
+    });
 
     it('combines reversed linked rules with case-insensitive strings', async () => {
         start({
@@ -171,16 +171,14 @@ describe('initializeApp', () => {
 
         for (let i = 0; i < 3; i++) {
             document.body.append(document.createElement('aside'));
-            await flush();
-            clock.tick(200);
+            await flush({ tick: 200 });
         }
 
         expect(clicks).to.have.length(1);
         expect(scrolls).to.equal(0);
         clock.tick(15000);
         expect(cancelButton()).to.be.null;
-        await append(unliked);
-        clock.tick(200);
+        await append(unliked, { tick: 200 });
         expect(clicks).to.have.length(1);
     });
 
@@ -189,8 +187,7 @@ describe('initializeApp', () => {
         clock.tick(200);
         document.querySelector('.load-more').click();
         feed.querySelector('.markdown').innerHTML = image;
-        await flush();
-        clock.tick(200);
+        await flush({ tick: 200 });
 
         expect(visibleCards()).to.have.length(1);
         expect(clicks).to.have.length(1);
@@ -204,8 +201,7 @@ describe('initializeApp', () => {
         markdown.textContent = 'Loading image';
         await flush();
         markdown.innerHTML = image;
-        await flush();
-        clock.tick(200);
+        await flush({ tick: 200 });
         expect(clicks).to.have.length(1);
         expect(document.querySelector('.aff-loading').textContent).to.include('1 of 2 found');
     });
@@ -219,12 +215,10 @@ describe('initializeApp', () => {
         await flush();
         markdown.innerHTML = image;
         await flush();
-        await append(activities.images);
-        clock.tick(200);
+        await append(activities.images, { tick: 200 });
         expect(clicks).to.have.length(2);
         expect(document.querySelector('.aff-loading').textContent).to.include('1 of 2 found');
-        await append(activities.text);
-        clock.tick(200);
+        await append(activities.text, { tick: 200 });
         expect(clicks).to.have.length(2);
         expect(cancelButton()).to.be.null;
     });
@@ -253,12 +247,10 @@ describe('initializeApp', () => {
         document.querySelector('.scroller').replaceChildren();
         await append(liked);
         feed.firstElementChild.append(document.createElement('div'));
-        await flush();
-        clock.tick(200);
+        await flush({ tick: 200 });
         expect(scrolls).to.equal(1);
         document.querySelector('.scroller').innerHTML = loadMore;
-        await append(liked);
-        clock.tick(200);
+        await append(liked, { tick: 200 });
         expect(clicks).to.have.length(1);
         expect(cancelButton()).to.be.null;
         expect(clock.countTimers()).to.equal(0);
@@ -270,8 +262,7 @@ describe('initializeApp', () => {
         expect(clicks).to.deep.equal([feed.querySelector('.load-more')]);
         cancelButton().click();
         document.querySelector('aside .load-more').click();
-        await append(unliked);
-        clock.tick(200);
+        await append(unliked, { tick: 200 });
         expect(clicks).to.have.length(2);
         expect(clock.countTimers()).to.equal(0);
     });
@@ -285,16 +276,14 @@ describe('initializeApp', () => {
         const cancel = cancelButton();
 
         cancel.click();
-        await append(unliked);
-        clock.tick(200);
+        await append(unliked, { tick: 200 });
         expect(visibleCards()).to.have.length(2);
         expect(clicks).to.have.length(1);
         load.click();
         expect(document.querySelectorAll('.aff-loading')).to.have.length(1);
         expect(cancelButton()).to.exist;
         cancel.click();
-        await append(unliked);
-        clock.tick(200);
+        await append(unliked, { tick: 200 });
         expect(clicks).to.have.length(3);
     });
 
@@ -302,8 +291,7 @@ describe('initializeApp', () => {
         start();
         document.querySelector('.load-more').click();
         cancelButton().click();
-        await append(unliked);
-        clock.tick(200);
+        await append(unliked, { tick: 200 });
         expect(visibleCards()).to.be.empty;
         expect(clicks).to.have.length(1);
         expect(clock.countTimers()).to.equal(0);
@@ -313,26 +301,27 @@ describe('initializeApp', () => {
         start();
         document.querySelector('.load-more').click();
         clock.tick(15000);
-        await append(unliked);
-        clock.tick(200);
+        await append(unliked, { tick: 200 });
         expect(clicks).to.have.length(1);
         expect(clock.countTimers()).to.equal(0);
     });
 
     it('drops the previous load when AniList replaces the feed during a request', async () => {
-        start({ cards: unliked });
+        start({ cards: unliked + unliked });
         clock.tick(200);
         expect(clicks).to.have.length(1);
         const old = feed;
+        const detached = old.lastElementChild;
 
         feed = document.createElement('div');
         feed.className = 'activity-feed';
+        detached.remove();
         old.replaceWith(feed);
         await flush();
         expect(old.querySelector('[data-anilist-feed-filtered]')).to.be.null;
+        expect(detached.hasAttribute('data-anilist-feed-filtered')).to.be.false;
         expect(clock.countTimers()).to.equal(0);
-        await append(liked + liked);
-        clock.tick(200);
+        await append(liked + liked, { tick: 200 });
         expect(clicks).to.have.length(1);
     });
 
@@ -348,7 +337,7 @@ describe('initializeApp', () => {
         start({
             route: '/anime/1/Cowboy-Bebop/social',
             remove: { uncommented: true },
-            cards: activities.text + '<div class="scroller"></div>',
+            cards: activities.text + emptyScroller,
             after: '<aside>' + scroller + '</aside>',
         });
 
@@ -369,8 +358,7 @@ describe('initializeApp', () => {
         expect(clicks).to.be.empty;
         expect(document.activeElement).to.equal(cancelButton());
         expect(document.querySelector('.aff-loading').textContent).to.include('1 of 2 found');
-        await append(activities.text + activities.uncommented);
-        clock.tick(200);
+        await append(activities.text + activities.uncommented, { tick: 200 });
         expect(visibleCards()).to.deep.equal([first, feed.lastElementChild.previousElementSibling]);
         expect(scrolls).to.equal(11);
         expect(continueButton()).to.be.null;
@@ -393,8 +381,7 @@ describe('initializeApp', () => {
         continueButton().click();
         expect(clicks).to.have.length(21);
         cancelButton().click();
-        await append(unliked);
-        clock.tick(200);
+        await append(unliked, { tick: 200 });
         expect(clicks).to.have.length(21);
         expect(continueButton()).to.be.null;
         expect(clock.countTimers()).to.equal(0);
@@ -406,9 +393,18 @@ describe('initializeApp', () => {
         continueButton().click();
         clock.tick(15000);
         expect(cancelButton()).to.be.null;
-        await append(unliked);
-        clock.tick(200);
+        await append(unliked, { tick: 200 });
         expect(continueButton()).to.be.null;
+        expect(clicks).to.have.length(11);
+    });
+
+    it('keeps the ten-attempt limit when retrying a timed-out tenth request', async () => {
+        start({ cards: unliked });
+        await loadTenPages(unliked, '');
+        clock.tick(15000);
+        dom.get('.aff-retry').click();
+        expect(clicks).to.have.length(10);
+        continueButton().click();
         expect(clicks).to.have.length(11);
     });
 

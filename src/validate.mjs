@@ -1,5 +1,5 @@
 import { conditionNames, booleanConditions } from './conditions.mjs';
-import { routes } from './routes.mjs';
+import { feedNames, validTargetLoadCount } from './settings.mjs';
 
 export function validateConfig(config) {
     const errors = [];
@@ -29,7 +29,7 @@ export function validateConfig(config) {
         }
     }
 
-    if (!Number.isInteger(options?.targetLoadCount) || options.targetLoadCount <= 0) {
+    if (!validTargetLoadCount(options?.targetLoadCount)) {
         errors.push('options.targetLoadCount should be a positive non-zero integer');
     }
 
@@ -37,7 +37,7 @@ export function validateConfig(config) {
     checkStrings('options.linkedConditions', options?.linkedConditions, conditionNames);
     checkBooleans('remove', remove, Object.keys(booleanConditions));
     checkBooleans('options', options, ['caseSensitive', 'reverseConditions']);
-    checkBooleans('runOn', runOn, Object.keys(routes));
+    checkBooleans('runOn', runOn, feedNames);
 
     if (errors.length) {
         throw new Error(`Check the 1.x configuration. ${errors.join(', ')}.`);

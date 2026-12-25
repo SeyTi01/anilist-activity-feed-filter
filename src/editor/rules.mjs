@@ -1,173 +1,187 @@
-import { nonBlankKeywords } from '../settings.mjs';
-import { elements } from './controls.mjs';
+import { releaseControls, replaceView, setAction, setOptions } from '../dom.mjs';
+import { nonBlankKeywords, usesKeywords } from '../settings.mjs';
+import { conditionLabels, describe, importedLabels, ruleWarnings } from './ruleDescriptions.mjs';
 
-const labels = {
-    uncommented: 'No comments',
-    unliked: 'No likes',
-    images: 'Images',
-    gifs: 'GIFs',
-    videos: 'Videos & YouTube',
-    text: 'Text only',
-    containsStrings: 'Keywords',
-};
+const conditionOptions = { '': 'Choose…', ...conditionLabels };
+const maxConditions = Object.keys(conditionLabels).length;
 
-const imported = { always: 'All activities', never: 'No activities' };
-
-export function describe(group) {
-    return group.map(name => labels[name] ?? imported[name]).join(' AND ');
+function updateOptions(row, group) {
+    for (const field of row.querySelectorAll('select')) {
+        for (const option of field.options) {
+            option.disabled = option.value !== field.value && group.includes(option.value);
+        }
+    }
 }
 
-export function ruleSummary(rules) {
-    if (!rules) {
-        return 'Disabled on this feed. All activities stay visible.';
+function keywordField({ view }, group, number, index, refresh) {
+    const { root: input } = view('rule-keyword');
+    const phrase = group[index];
+
+    // Textareas expose LF. Keep each original line ending when editing imported text.
+    const lineEndings = phrase.includes('\r') ? phrase.match(/\r\n?|\n/g) : null;
+
+    function resize() {
+        input.rows = input.value.split('\n', 3).length;
     }
 
-    if (!rules.groups.length) {
-        return 'No rules selected. All activities stay visible.';
-    }
+    input.placeholder = index ? 'Required term' : 'Word or phrase';
+    input.setAttribute('aria-label', `Keyword ${number}, term ${index + 1}`);
+    input.value = phrase;
+    resize();
 
-    const mode = rules.mode === 'only' ? 'Only show' : 'Hide';
-    const alternatives = rules.groups.slice(0, 3).map(describe);
+    input.oninput = () => {
+        let line = 0;
 
-    if (rules.groups.length > 3) {
-        alternatives.push(`${rules.groups.length - 3} more`);
-    }
+        resize();
+        group[index] = lineEndings ? input.value.replace(/\n/g, () => lineEndings[line++] ?? '\n') : input.value;
+        refresh();
+    };
 
-    return `${mode} activities matching ${new Intl.ListFormat('en', { type: 'disjunction' }).format(alternatives)}.`;
+    return input;
 }
 
-function ruleWarnings(groups) {
-    const warnings = new Set();
-    const unique = new Map();
+function appendTerms({ view }, { add }, group, { minimum, maximum = Infinity, field, addLabel, removeLabel, redraw }) {
+    for (const index of group.keys()) {
+        const { root, join, remove: removeTerm } = view('rule-term');
 
-    for (const group of groups) {
-        if (group.includes('')) {
-            continue;
+        if (!index) {
+            join.remove();
         }
 
-        const label = describe(group);
-        const conditions = [...new Set(group.filter(name => name !== 'always'))].sort();
-        const key = conditions.join(',');
+        removeTerm.before(field(index));
 
-        if (conditions.includes('never')) {
-            warnings.add(`“${label}” never matches an activity.`);
-        } else if (conditions.includes('text') && conditions.some(name => ['images', 'gifs', 'videos'].includes(name))) {
-            warnings.add(`“${label}” cannot match. Text only excludes images, GIFs and videos.`);
-        } else if (unique.has(key)) {
-            warnings.add(`“${label}” duplicates another rule.`);
+        if (group.length > minimum) {
+            setAction(removeTerm, removeLabel(index + 1), () => {
+                group.splice(index, 1);
+                redraw(0);
+            });
         } else {
-            unique.set(key, { conditions, label });
+            removeTerm.remove();
         }
+
+        add.before(root);
     }
 
-    const alternatives = [...unique.values()];
-
-    for (const rule of alternatives) {
-        const broader = alternatives.find(other => other !== rule && other.conditions.every(name => rule.conditions.includes(name)));
-
-        if (broader) {
-            warnings.add(`“${broader.label}” already covers “${rule.label}”.`);
-        }
+    if (group.length < maximum) {
+        setAction(add, addLabel, () => {
+            group.push('');
+            redraw(group.length - 1);
+        });
+    } else {
+        add.remove();
     }
-
-    return [...warnings];
 }
 
-export function rulesForm(document, rules, refresh, remember) {
-    const { element, button, select, check } = elements(document);
-    const form = element('div', 'aff-rules');
-    const choices = element('div', 'aff-choices');
-    const combinations = element('div', 'aff-groups');
-    const keywords = element('div', 'aff-groups');
-    const warnings = element('div', 'aff-rule-warnings');
-    const clear = button('Clear saved phrases', clearPhrases, 'aff-link aff-clear-phrases');
-    const inactiveHint = element('span', '', 'Inactive phrases stay in settings and backups until cleared.');
-    const inactive = element('p', 'aff-phrases', clear, ' ', inactiveHint);
-    const addGroup = button('+ Add group', () => {
-        rules.groups.push(['', '']);
-        drawGroups();
-        combinations.lastElementChild.querySelector('select').focus();
-    }, 'aff-link');
+function appendAlternative({ view }, container, label, onRemove) {
+    const alternative = view('rule-alternative');
 
-    const addPhrase = button('+ Add phrase', addKeyword, 'aff-link aff-add-phrase');
-    const caseSensitive = check('Match case', rules.caseSensitive, (checked) => {
-        rules.caseSensitive = checked;
-        refresh();
-    });
-
-    const phraseHelp = element('p', '', 'All keyword rules and groups here share this list. Turning them off keeps phrases in settings and backups.');
-    const keywordSection = section('Keywords', addPhrase, element('div', '', phraseHelp, keywords, caseSensitive));
-    let keywordChoice;
-
-    function clearPhrases() {
-        remember('Cleared phrases');
-        rules.keywords = [];
-        inactive.hidden = true;
-        keywordChoice.focus();
-        refresh();
+    if (!container.childElementCount) {
+        alternative.separator.remove();
     }
 
-    function addKeyword() {
-        rules.keywords.push(['']);
+    setAction(alternative.remove, 'Remove ' + label, onRemove);
+    container.append(alternative.root);
+
+    return alternative;
+}
+
+function keywordFields(ui, rules, refresh, onEmpty) {
+    const { root, keywords, addPhrase, caseSensitive } = ui.view('keywords');
+
+    function updatePhrases() {
         drawPhrases();
         refresh();
-        keywords.lastElementChild.querySelector('.aff-keyword').focus();
     }
 
-    function updateRules() {
-        const active = rules.groups.some(group => group.includes('containsStrings'));
+    function removePhrase(index) {
+        rules.keywords.splice(index, 1);
 
-        if (active && (!rules.keywords.length || !form.contains(keywordSection))) {
+        if (!rules.keywords.length) {
+            onEmpty();
+
+            return;
+        }
+
+        updatePhrases();
+        addPhrase.focus();
+    }
+
+    function drawPhrases() {
+        replaceView(keywords);
+
+        for (const [index, group] of rules.keywords.entries()) {
+            const number = index + 1;
+            const alternative = appendAlternative(ui, keywords, `keyword ${number}`, () => removePhrase(index));
+
+            appendTerms(ui, alternative, group, {
+                minimum: 1,
+                addLabel: `Add required term to keyword ${number}`,
+                removeLabel: term => `Remove term ${term} in keyword ${number}`,
+                field: term => keywordField(ui, group, number, term, refresh),
+                redraw(term) {
+                    updatePhrases();
+                    keywords.children[index].querySelectorAll('.aff-keyword')[term].focus();
+                },
+            });
+        }
+    }
+
+    caseSensitive.checked = rules.caseSensitive;
+
+    caseSensitive.onchange = () => {
+        rules.caseSensitive = caseSensitive.checked;
+        refresh();
+    };
+
+    addPhrase.onclick = () => {
+        rules.keywords.push(['']);
+        updatePhrases();
+        keywords.lastElementChild.querySelector('.aff-keyword').focus();
+    };
+
+    drawPhrases();
+
+    return { root, focus: () => keywords.querySelector('.aff-keyword').focus() };
+}
+
+export function rulesForm(ui, rules, refresh, remember) {
+    const { view } = ui;
+    const { root: form, choices, combinations, warnings, clear, inactive, addGroup, mode } = view('rules');
+    let keywordSection;
+    let keywordChoice;
+
+    function updateRules() {
+        const active = usesKeywords(rules.groups);
+
+        if (keywordSection && (!active || !rules.keywords.length)) {
+            releaseControls(keywordSection.root);
+            keywordSection.root.remove();
+            keywordSection = null;
+            // Keep entered phrases for reuse without letting hidden placeholders block Apply.
+            rules.keywords = nonBlankKeywords(rules.keywords);
+        }
+
+        if (active && !keywordSection) {
             if (!rules.keywords.length) {
                 rules.keywords.push(['']);
             }
 
-            drawPhrases();
-            form.append(keywordSection);
-        } else if (!active && form.contains(keywordSection)) {
-            // Keep entered phrases for reuse without letting hidden placeholders block Apply.
-            rules.keywords = nonBlankKeywords(rules.keywords);
-            keywordSection.remove();
+            keywordSection = keywordFields(ui, rules, refresh, removeLastPhrase);
+            form.append(keywordSection.root);
         }
 
         inactive.hidden = active || !rules.keywords.length;
-        warnings.replaceChildren(...ruleWarnings(rules.groups).map(message => element('p', 'aff-warning', message)));
+        warnings.replaceChildren(...ruleWarnings(rules.groups).map((message) => {
+            const { root } = view('warning');
+
+            root.textContent = message;
+
+            return root;
+        }));
 
         if (form.isConnected) {
             refresh();
         }
-    }
-
-    function section(title, action, content) {
-        const heading = element('div', 'aff-row', element('h3', '', title), action);
-
-        return element('section', '', heading, content);
-    }
-
-    function appendAlternative(container, row) {
-        const alternative = element('div', '', row);
-
-        if (container.childElementCount) {
-            alternative.prepend(element('div', 'aff-or', 'OR'));
-        }
-
-        container.append(alternative);
-    }
-
-    function chooseMode(mode, label) {
-        const input = element('input', '');
-
-        input.type = 'radio';
-        input.name = 'aff-mode';
-        input.value = mode;
-        input.checked = rules.mode === mode;
-
-        input.onchange = () => {
-            rules.mode = mode;
-            refresh();
-        };
-
-        return element('label', '', input, label);
     }
 
     function standalone(name, checked) {
@@ -180,175 +194,105 @@ export function rulesForm(document, rules, refresh, remember) {
         updateRules();
 
         if (name === 'containsStrings' && checked) {
-            keywords.querySelector('.aff-keyword').focus();
+            keywordSection.focus();
         }
     }
 
-    function updateOptions(row, group) {
-        for (const field of row.querySelectorAll('select')) {
-            for (const option of field.options) {
-                option.disabled = option.value !== field.value && group.includes(option.value);
-            }
-        }
+    function removeLastPhrase() {
+        keywordChoice.checked = false;
+        standalone('containsStrings', false);
+        (keywordSection ?? keywordChoice).focus();
+    }
+
+    function drawConditions(alternative, group, number) {
+        appendTerms(ui, alternative, group, {
+            minimum: 2,
+            maximum: maxConditions,
+            addLabel: `Add condition to group ${number}`,
+            removeLabel: term => `Remove condition ${term} in group ${number}`,
+            field(index) {
+                const { root: select } = view('rule-condition');
+
+                setOptions(select, `Group ${number}, condition ${index + 1}`, group[index], conditionOptions, (name) => {
+                    group[index] = name;
+                    updateOptions(alternative.row, group);
+                    updateRules();
+                });
+
+                return select;
+            },
+            redraw(index) {
+                drawGroups();
+                combinations.children[number - 1].querySelectorAll('select')[index].focus();
+            },
+        });
+
+        updateOptions(alternative.row, group);
     }
 
     function drawGroups() {
-        combinations.replaceChildren();
+        replaceView(combinations);
 
         for (const group of rules.groups) {
-            const exceptional = group.some(name => Object.hasOwn(imported, name));
+            const exceptional = group.some(name => Object.hasOwn(importedLabels, name));
 
             if (!exceptional && group.length === 1) {
                 continue;
             }
 
             const number = combinations.childElementCount + 1;
-            const row = element('div', 'aff-group');
-            const remove = button('×', () => {
+            const alternative = appendAlternative(ui, combinations, `group ${number}`, () => {
                 rules.groups.splice(rules.groups.indexOf(group), 1);
                 drawGroups();
                 addGroup.focus();
-            }, 'aff-remove', `Remove group ${number}`);
+            });
 
             if (exceptional) {
-                row.append(`Imported rule · ${describe(group)}`);
+                alternative.add.replaceWith(`Imported rule · ${describe(group)}`);
             } else {
-                for (const [index, condition] of group.entries()) {
-                    const field = select(`Group ${number}, condition ${index + 1}`, condition, { '': 'Choose…', ...labels }, (name) => {
-                        group[index] = name;
-                        updateOptions(row, group);
-                        updateRules();
-                    });
-
-                    const term = element('span', 'aff-term', field);
-
-                    if (index) {
-                        term.prepend(element('span', 'aff-join', 'AND'));
-                    }
-
-                    if (group.length > 2) {
-                        term.append(button('×', () => {
-                            group.splice(index, 1);
-                            drawGroups();
-                            combinations.children[number - 1].querySelector('select').focus();
-                        }, 'aff-remove', `Remove condition ${index + 1} in group ${number}`));
-                    }
-
-                    row.append(term);
-                }
-
-                if (group.length < Object.keys(labels).length) {
-                    row.append(button('+ AND', () => {
-                        group.push('');
-                        drawGroups();
-                        combinations.children[number - 1].querySelectorAll('select')[group.length - 1].focus();
-                    }, 'aff-link', `Add condition to group ${number}`));
-                }
+                drawConditions(alternative, group, number);
             }
-
-            updateOptions(row, group);
-            row.append(remove);
-            appendAlternative(combinations, row);
         }
 
         updateRules();
     }
 
-    function drawPhrases() {
-        keywords.replaceChildren();
+    for (const input of mode.querySelectorAll('input')) {
+        input.checked = rules.mode === input.value;
 
-        for (const [index, group] of rules.keywords.entries()) {
-            const row = element('div', 'aff-group');
-            const number = index + 1;
-
-            for (const [term, phrase] of group.entries()) {
-                const input = element('textarea', 'aff-keyword');
-
-                input.value = phrase;
-                input.rows = input.value.split('\n', 3).length;
-                input.placeholder = term ? 'Required term' : 'Word or phrase';
-                input.setAttribute('aria-label', `Keyword ${number}, term ${term + 1}`);
-
-                // Textareas expose LF. Keep each original line ending when editing imported text.
-                const lineEndings = phrase.includes('\r') ? phrase.match(/\r\n?|\n/g) : null;
-
-                input.oninput = () => {
-                    let line = 0;
-
-                    input.rows = input.value.split('\n', 3).length;
-                    group[term] = lineEndings ? input.value.replace(/\n/g, () => lineEndings[line++] ?? '\n') : input.value;
-                    refresh();
-                };
-
-                const field = element('span', 'aff-term', input);
-
-                if (term) {
-                    field.prepend(element('span', 'aff-join', 'AND'));
-                }
-
-                if (group.length > 1) {
-                    field.append(button('×', () => {
-                        group.splice(term, 1);
-                        drawPhrases();
-                        refresh();
-                        keywords.children[index].querySelector('.aff-keyword').focus();
-                    }, 'aff-remove', `Remove term ${term + 1} in keyword ${number}`));
-                }
-
-                row.append(field);
-            }
-
-            const addTerm = button('+ AND', () => {
-                group.push('');
-                drawPhrases();
-                refresh();
-                keywords.children[index].querySelectorAll('.aff-keyword')[group.length - 1].focus();
-            }, 'aff-link', `Add required term to keyword ${number}`);
-
-            const remove = button('×', () => {
-                rules.keywords.splice(index, 1);
-
-                if (!rules.keywords.length) {
-                    standalone('containsStrings', false);
-                    keywordChoice.checked = false;
-                    (keywordSection.isConnected ? keywords.querySelector('.aff-keyword') : keywordChoice).focus();
-
-                    return;
-                }
-
-                drawPhrases();
-                refresh();
-                addPhrase.focus();
-            }, 'aff-remove', `Remove keyword ${number}`);
-
-            row.append(addTerm, remove);
-            appendAlternative(keywords, row);
-        }
-
-        caseSensitive.hidden = !rules.keywords.length;
+        input.onchange = () => {
+            rules.mode = input.value;
+            refresh();
+        };
     }
 
-    for (const [name, label] of Object.entries(labels)) {
-        const enabled = rules.groups.some(group => group.length === 1 && group[0] === name);
-        const choice = check(label, enabled, checked => standalone(name, checked));
+    for (const [name, label] of Object.entries(conditionLabels)) {
+        const { root: choice, input } = view('rule-choice');
+
+        choice.append(label);
+        input.checked = rules.groups.some(group => group.length === 1 && group[0] === name);
+        input.onchange = () => standalone(name, input.checked);
 
         if (name === 'containsStrings') {
-            keywordChoice = choice.querySelector('input');
+            keywordChoice = input;
         }
 
         choices.append(choice);
     }
 
-    const mode = element('div', 'aff-mode', chooseMode('hide', 'Hide matching'), chooseMode('only', 'Only show matching'));
+    clear.onclick = () => {
+        remember('Cleared phrases');
+        rules.keywords = [];
+        inactive.hidden = true;
+        keywordChoice.focus();
+        refresh();
+    };
 
-    inactiveHint.id = 'aff-phrases-hint';
-    clear.setAttribute('aria-describedby', inactiveHint.id);
-    warnings.setAttribute('role', 'status');
-    form.append(
-        mode,
-        section('Standalone rules', element('span', 'aff-hint', 'Match any'), element('div', '', choices, inactive)),
-        section('Combinations', addGroup, element('div', '', combinations, warnings)),
-    );
+    addGroup.onclick = () => {
+        rules.groups.push(['', '']);
+        drawGroups();
+        combinations.lastElementChild.querySelector('select').focus();
+    };
 
     drawGroups();
 

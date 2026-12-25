@@ -1,16 +1,24 @@
-import { elements } from './editor/controls.mjs';
-
-export function addStyles(document, css) {
-    const style = document.createElement('style');
-
-    style.textContent = css;
-    document.head.appendChild(style);
-
-    return style;
-}
+import { showText } from './dom.mjs';
 
 function progressText({ visible, target, newOnly }) {
     return `${visible} of ${target} found · ${newOnly ? 'new' : 'total'} activities`;
+}
+
+function mountedResults(feed) {
+    const previous = feed.previousElementSibling;
+    const results = Array.from(feed.children).filter(child => child.matches('.aff-feed-status'));
+
+    if (previous?.matches('.aff-feed-status')) {
+        results.push(previous);
+    }
+
+    return results;
+}
+
+function clearResults(feed) {
+    for (const result of mountedResults(feed)) {
+        result.remove();
+    }
 }
 
 function mountResult(feed, notice, atEnd) {
@@ -36,47 +44,104 @@ function mountResult(feed, notice, atEnd) {
     }
 }
 
-export function createLoadingPrompt(document, { onStop, onPause, onOpen, onChange }) {
-    const { element, button } = elements(document);
-    const title = element('strong', '');
-    const progress = element('span', '');
-    const status = element('div', '', title, progress);
-    const panel = element('div', 'aff-loading', status);
-    const scroll = button('Scroll down to continue', null, 'aff-scroll');
-    const heading = element('strong', '');
-    const detail = element('span', '');
-    const result = element('div', '', heading, detail);
-    const notice = element('div', 'aff-feed-status', result);
+function resultMessage(counts, { timedOut, ended }) {
+    const { total, allHidden, visible, target } = counts;
+    const hidden = total === 1 ? 'The only loaded activity is hidden' : `All ${total} loaded activities hidden`;
 
-    status.setAttribute('role', 'status');
-    result.setAttribute('role', 'status');
+    if (timedOut && visible < target) {
+        return { label: 'Loading timed out', description: allHidden ? hidden : progressText(counts) };
+    }
 
-    function update(counts) {
-        const text = progressText(counts);
+    if (!total) {
+        return { label: 'Waiting for activities' };
+    }
 
-        if (progress.textContent !== text) {
-            progress.textContent = text;
+    if (allHidden) {
+        return { label: hidden, description: ended ? 'No more results' : '' };
+    }
+
+    if (ended && visible < target) {
+        return { label: 'No more results', description: progressText(counts) };
+    }
+}
+
+function promptActions(container, templates, restoreFocus) {
+    const active = new Map();
+
+    function remove(name) {
+        const button = active.get(name);
+
+        button.onclick = null;
+        button.remove();
+        active.delete(name);
+    }
+
+    function set(name, onClick) {
+        const current = active.get(name);
+
+        if (onClick) {
+            // A retired button must never gain a callback for a new search.
+            const button = current ?? templates[name].cloneNode(true);
+
+            button.onclick = onClick;
+
+            if (!current) {
+                active.set(name, button);
+                container.append(button);
+            }
+
+            return button;
+        }
+
+        if (current) {
+            if (container.ownerDocument.activeElement === current) {
+                restoreFocus?.();
+            }
+
+            remove(name);
         }
     }
 
-    function clear(container) {
-        for (const control of container.querySelectorAll('button')) {
-            control.onclick = null;
-            control.remove();
+    function clear() {
+        for (const name of active.keys()) {
+            remove(name);
         }
 
         container.remove();
     }
 
+    return { set, clear };
+}
+
+export function createLoadingPrompt({ document, view }, { onStop, onPause, onOpen, onChange, focusFilters }) {
+    const { root: panel, title, progress } = view('loading');
+    const { root: notice, heading, detail } = view('feed-status');
+    const results = promptActions(notice, view('result-actions'), focusFilters);
+    const search = promptActions(panel, view('search-actions'), () => {
+        panel.querySelector('button').focus({ preventScroll: true });
+    });
+
+    function update(counts) {
+        showText(progress, progressText(counts));
+    }
+
+    function hasFocus(replacement) {
+        const focused = document.activeElement;
+
+        // A cloned feed can carry a focused result without the original listeners.
+        return panel.contains(focused) || notice.contains(focused)
+            || (!!replacement && mountedResults(replacement).some(result => result.contains(focused)));
+    }
+
     function hide() {
-        const focused = panel.contains(document.activeElement) || notice.contains(document.activeElement);
+        const focused = hasFocus();
         const searching = panel.isConnected;
 
-        clear(panel);
-        clear(notice);
+        search.clear();
+        results.clear();
 
         if (focused) {
-            document.querySelector('.aff-open')?.focus({ preventScroll: true });
+            focusFilters?.();
         }
 
         if (searching) {
@@ -85,17 +150,7 @@ export function createLoadingPrompt(document, { onStop, onPause, onOpen, onChang
     }
 
     function offerScroll(onScroll) {
-        scroll.onclick = onScroll;
-
-        if (onScroll && !scroll.isConnected) {
-            panel.append(scroll);
-        } else if (!onScroll && scroll.isConnected) {
-            if (document.activeElement === scroll) {
-                panel.querySelector('button').focus({ preventScroll: true });
-            }
-
-            scroll.remove();
-        }
+        search.set('scroll', onScroll);
     }
 
     function show(counts, onContinue) {
@@ -105,19 +160,16 @@ export function createLoadingPrompt(document, { onStop, onPause, onOpen, onChang
             return;
         }
 
-        const focused = panel.contains(document.activeElement) || notice.contains(document.activeElement);
-        const action = onContinue
-            ? button('Continue loading', onContinue)
-            : button('Stop search', onStop, 'anilist-feed-cancel');
+        const focused = hasFocus();
 
-        clear(notice);
-        clear(panel);
+        results.clear();
+        search.clear();
         panel.classList.toggle('anilist-feed-limit', !!onContinue);
         title.textContent = onContinue ? 'Search limit reached' : 'Searching feed';
-        panel.append(action);
+        const action = onContinue ? search.set('more', onContinue) : search.set('stop', onStop);
 
         if (onContinue) {
-            panel.append(button('Dismiss', onStop, 'aff-dismiss-search'));
+            search.set('dismiss', onStop);
         }
 
         document.body.append(panel);
@@ -129,39 +181,10 @@ export function createLoadingPrompt(document, { onStop, onPause, onOpen, onChang
         onChange?.();
     }
 
-    function resultAction(className, label, onClick) {
-        const control = notice.querySelector('.' + className);
+    function showResult(feed, counts, state) {
+        const message = resultMessage(counts, state);
 
-        if (control && !onClick) {
-            if (document.activeElement === control) {
-                document.querySelector('.aff-open')?.focus({ preventScroll: true });
-            }
-
-            control.onclick = null;
-            control.remove();
-        } else if (!control && onClick) {
-            notice.append(button(label, onClick, className));
-        }
-    }
-
-    function showResult(feed, counts, { timedOut, ended, retry }) {
-        const { total, allHidden, visible, target } = counts;
-        const hidden = total === 1 ? 'The only loaded activity is hidden' : `All ${total} loaded activities hidden`;
-        let label;
-        let description = '';
-
-        if (timedOut && visible < target) {
-            label = 'Loading timed out';
-            description = allHidden ? hidden : progressText(counts);
-        } else if (!total) {
-            label = 'Waiting for activities';
-        } else if (allHidden) {
-            label = hidden;
-            description = ended ? 'No more results' : '';
-        } else if (ended && visible < target) {
-            label = 'No more results';
-            description = progressText(counts);
-        } else {
+        if (!message) {
             return hide();
         }
 
@@ -169,19 +192,13 @@ export function createLoadingPrompt(document, { onStop, onPause, onOpen, onChang
             hide();
         }
 
-        if (heading.textContent !== label) {
-            heading.textContent = label;
-        }
-
-        if (detail.textContent !== description) {
-            detail.textContent = description;
-        }
-
-        resultAction('aff-retry', 'Retry', retry);
-        resultAction('aff-pause-filters', 'Pause', allHidden && onPause);
-        resultAction('aff-edit-filters', 'Edit filters', (total || timedOut) && onOpen);
-        mountResult(feed, notice, counts.newOnly && total && !allHidden);
+        showText(heading, message.label);
+        showText(detail, message.description ?? '');
+        results.set('retry', state.retry);
+        results.set('pause', counts.allHidden && onPause);
+        results.set('edit', (counts.total || state.timedOut) && onOpen);
+        mountResult(feed, notice, counts.newOnly && counts.total && !counts.allHidden);
     }
 
-    return { show, update, hide, offerScroll, showResult, isSearching: () => panel.isConnected };
+    return { show, update, hide, offerScroll, showResult, clearResults, hasFocus, isSearching: () => panel.isConnected };
 }

@@ -1,8 +1,17 @@
-import { conditionNames } from './conditions.mjs';
-import { routes } from './routes.mjs';
+import { isRuleCondition } from './conditions.mjs';
+import { feedNames } from './routes.mjs';
+
+export { feedNames };
 
 export const schemaVersion = 1;
-export const feedNames = Object.keys(routes);
+
+export function hasFutureSchema(settings) {
+    return Number.isInteger(settings?.schemaVersion) && settings.schemaVersion > schemaVersion;
+}
+
+export function validTargetLoadCount(value) {
+    return Number.isSafeInteger(value) && value > 0;
+}
 
 // In Firefox content scripts structuredClone may return page-owned arrays.
 // JSON keeps these serializable preferences editable inside the manager sandbox.
@@ -24,6 +33,10 @@ export function sameSettings(first, second) {
     return canonical(first) === canonical(second);
 }
 
+export function defaultRules() {
+    return { mode: 'hide', groups: [], keywords: [], caseSensitive: false };
+}
+
 export function defaultSettings() {
     const feeds = {};
 
@@ -33,7 +46,7 @@ export function defaultSettings() {
 
     return {
         schemaVersion,
-        shared: { mode: 'hide', groups: [], keywords: [], caseSensitive: false },
+        shared: defaultRules(),
         feeds,
         targetLoadCount: 2,
     };
@@ -61,8 +74,12 @@ export function hasBlankKeywords(settings) {
     return ruleSets(settings).some(containsBlankTerm);
 }
 
+export function usesKeywords(groups) {
+    return groups.some(group => group.includes('containsStrings'));
+}
+
 export function hasActiveBlankKeyword(rules) {
-    return rules.groups.some(group => group.includes('containsStrings')) && containsBlankTerm(rules);
+    return usesKeywords(rules.groups) && containsBlankTerm(rules);
 }
 
 export function activeRules(settings, feedName) {
@@ -172,7 +189,7 @@ function validateRules(rules, path, allowBlankKeywords) {
     });
 
     checkGroups(rules.groups, `${path}.groups`, (condition, label) => {
-        if (![...conditionNames, 'always', 'never'].includes(condition)) {
+        if (!isRuleCondition(condition)) {
             throw new Error(`${label} contains an unknown condition. Choose a listed filter.`);
         }
 
@@ -189,7 +206,7 @@ export function validateSettings(settings, { allowBlankKeywords = false } = {}) 
         throw new Error('Unsupported settings schema version. Check for a newer script before importing.');
     }
 
-    if (!Number.isSafeInteger(settings.targetLoadCount) || settings.targetLoadCount < 1) {
+    if (!validTargetLoadCount(settings.targetLoadCount)) {
         throw new Error('targetLoadCount must be a positive whole number.');
     }
 

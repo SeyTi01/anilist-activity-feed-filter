@@ -1,6 +1,6 @@
-import { convertLegacy } from './legacy.mjs';
+import { reviewLegacy } from './legacy.mjs';
 import { parseBackup, parseLegacy } from './parseLegacy.mjs';
-import { copySettings, schemaVersion, validateSettings } from './settings.mjs';
+import { hasFutureSchema, validateSettings } from './settings.mjs';
 
 export function exportPreferences(settings) {
     validateSettings(settings, { allowBlankKeywords: true });
@@ -9,38 +9,13 @@ export function exportPreferences(settings) {
 }
 
 function readBackup(settings) {
-    if (Number.isInteger(settings.schemaVersion) && settings.schemaVersion > schemaVersion) {
+    if (hasFutureSchema(settings)) {
         throw new Error('Install a newer script to restore this backup.');
     }
 
     validateSettings(settings, { allowBlankKeywords: true });
 
     return { label: '2.0 backup', settings, warnings: [] };
-}
-
-function readUnversioned(config) {
-    const separate = Object.hasOwn(config.remove ?? {}, 'gifs');
-    const result = convertLegacy(config, separate ? '1.8.6' : '1.8.2');
-    const linked = config.options.linkedConditions.flat();
-    const images = config.remove.images || linked.includes('images');
-    const label = '1.x settings without a version';
-
-    if (!images || config.remove.gifs || linked.includes('gifs')) {
-        return { label, ...result };
-    }
-
-    // Validate the supplied shape first. Only the meaning of Images is up for review.
-    const early = copySettings(config);
-    const later = copySettings(config);
-
-    delete early.remove.gifs;
-    later.remove.gifs = false;
-    later.runOn.guestHome ??= false;
-
-    return {
-        withGifs: { label, ...convertLegacy(early, '1.8.2'), original: result.original },
-        separate: { label, ...convertLegacy(later, '1.8.6'), original: result.original },
-    };
 }
 
 export function readPreferences(source, json = false) {
@@ -63,15 +38,11 @@ export function readPreferences(source, json = false) {
         if (value) {
             return Object.hasOwn(value, 'schemaVersion') || Object.hasOwn(value, 'shared')
                 ? readBackup(value)
-                : readUnversioned(value);
+                : reviewLegacy(value);
         }
     }
 
     const { config, version } = parseLegacy(source);
 
-    if (!version) {
-        return readUnversioned(config);
-    }
-
-    return { label: version + ' settings', ...convertLegacy(config, version) };
+    return reviewLegacy(config, version);
 }

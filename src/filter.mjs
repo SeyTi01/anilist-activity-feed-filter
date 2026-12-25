@@ -1,4 +1,4 @@
-import { booleanConditions } from './conditions.mjs';
+import { ruleChecks } from './conditions.mjs';
 import { hasActiveBlankKeyword } from './settings.mjs';
 
 // innerText depends on visibility. A hidden activity still needs the same preview.
@@ -57,12 +57,7 @@ export function createRuleMatcher(rules, detailed = false) {
     }
 
     const { groups, keywords, caseSensitive, mode } = rules;
-    const findPhrase = keywordSearch(keywords, caseSensitive);
-    const checks = {
-        ...booleanConditions,
-        always: () => true,
-        never: () => false,
-    };
+    let findPhrase;
 
     return (node) => {
         const cardResults = Object.create(null);
@@ -71,12 +66,13 @@ export function createRuleMatcher(rules, detailed = false) {
 
         function matches(name) {
             if (name === 'containsStrings') {
+                findPhrase ??= keywordSearch(keywords, caseSensitive);
                 phrase ??= findPhrase(content);
 
                 return phrase >= 0;
             }
 
-            return cardResults[name] ??= checks[name](content, node);
+            return cardResults[name] ??= ruleChecks[name](content, node);
         }
 
         // The live feed stops at the first match. Only an expanded preview needs all hits.

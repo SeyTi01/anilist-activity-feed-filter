@@ -1,12 +1,17 @@
-import { elements } from './editor/controls.mjs';
+import { createBanner } from './banner.mjs';
+import { addStyles, createUi } from './dom.mjs';
 import { openEditor } from './editor/editor.mjs';
 import editorStyles from './editor/editor.css';
+import editorTemplates from './editor/editor.html';
+import ruleTemplates from './editor/rules.html';
 import { renderTransfer } from './editor/transfer.mjs';
+import transferTemplates from './editor/transfer.html';
 import { watchFeed } from './feed.mjs';
+import feedTemplates from './feed.html';
 import { currentFeed } from './routes.mjs';
 import { defaultSettings, hasBlankKeywords, sameSettings } from './settings.mjs';
-import { createStorage, recoveryCopy } from './storage.mjs';
-import { addStyles } from './ui.mjs';
+import { createStorage, recoveryCopy, saveUnavailable, SETTINGS_KEY } from './storage.mjs';
+import uiStyles from './ui.css';
 
 function storageNotice({ status, settings, previous, message }) {
     if (status === 'damaged' && previous) {
@@ -37,11 +42,20 @@ export function initializeApp(window, manager = {}) {
     }
 
     const storage = createStorage(manager);
-    const style = addStyles(document, editorStyles);
-
     const initial = storage.read();
-    const { button, element } = elements(document);
-    const banner = element('span', 'aff-banner');
+    const ui = createUi(document, feedTemplates, editorTemplates, ruleTemplates, transferTemplates);
+    const style = addStyles(document, uiStyles + editorStyles);
+    const banner = createBanner(ui, {
+        onOpen: open,
+        onDismiss(message) {
+            if (message) {
+                feed.focusControls();
+            }
+
+            feed.announce(message);
+        },
+    });
+
     let active = initial.settings;
     let warning = storageNotice(initial);
     let editor;
@@ -50,23 +64,14 @@ export function initializeApp(window, manager = {}) {
     let disposed = false;
 
     style.setAttribute('data-anilist-filter-editor', '');
-    banner.setAttribute('role', 'status');
 
     if (initial.status === 'empty' && !initial.previous) {
-        const reminder = 'Use Filters to reopen setup. This reminder returns on reload until you save settings.';
-        const later = button('Later', () => dismiss(reminder), 'aff-later');
-
-        later.title = reminder;
-        banner.append(
-            element('strong', '', 'Set up activity filters'),
-            button('Configure', () => open(), 'aff-configure'),
-            button('Import 1.x settings', () => open('transfer'), 'aff-import'),
-            later,
-        );
+        banner.showSetup();
     }
 
     const feed = watchFeed(window, active, {
-        banner,
+        ui,
+        banner: banner.element,
         getSetupState: () => ({ needsSetup: !active, warning }),
         onOpen: () => open(),
         onResume() {
@@ -84,22 +89,6 @@ export function initializeApp(window, manager = {}) {
         onLeave: () => editor?.close(),
     });
 
-    function dismiss(announcement = '') {
-        const controls = document.querySelector('.aff-controls');
-        const status = controls?.querySelector('.aff-announcement');
-
-        banner.replaceChildren();
-        banner.remove();
-
-        if (announcement) {
-            controls?.querySelector('.aff-open')?.focus();
-        }
-
-        if (status) {
-            status.textContent = announcement;
-        }
-    }
-
     // Keep the snapshot check and all manager writes together across AniList tabs.
     function withSaveLock(write) {
         const locks = window.navigator?.locks;
@@ -110,7 +99,7 @@ export function initializeApp(window, manager = {}) {
 
         const owner = editor;
 
-        return locks.request('activityFeedFilter.settings', { ifAvailable: true }, (lock) => {
+        return locks.request(SETTINGS_KEY, { ifAvailable: true }, (lock) => {
             if (disposed || owner !== editor) {
                 return;
             }
@@ -123,8 +112,22 @@ export function initializeApp(window, manager = {}) {
         });
     }
 
-    function importRecovery(imported, before) {
+    function applyVerified(verified, { importedFrom, announcement } = {}) {
+        warning = '';
+        active = verified;
+        banner.dismiss(announcement);
+
+        if (importedFrom && !sameSettings(verified, importedFrom)) {
+            showImportRecovery(verified, importedFrom);
+        }
+
+        feed.apply(verified);
+    }
+
+    function showImportRecovery(imported, before) {
         const needsReview = hasBlankKeywords(before);
+
+        banner.showImport(needsReview, recover);
 
         async function recover({ currentTarget }) {
             try {
@@ -137,27 +140,20 @@ export function initializeApp(window, manager = {}) {
                 }
 
                 await withSaveLock(() => {
-                    if (banner.contains(currentTarget)) {
-                        active = storage.restore(imported, before);
-                        warning = '';
-                        dismiss('Previous settings restored.');
-                        feed.apply(active);
+                    if (banner.hasAction(currentTarget)) {
+                        applyVerified(storage.restore(imported, before), { announcement: 'Previous settings restored.' });
                     }
                 });
             } catch (problem) {
-                if (!banner.contains(currentTarget)) {
+                if (!banner.hasAction(currentTarget)) {
                     return;
                 }
 
                 warning = problem.message;
                 feed.refreshControls();
-                banner.querySelector('strong').textContent = problem.message;
+                banner.showError(problem.message);
             }
         }
-
-        return needsReview
-            ? button('Review previous settings', recover, 'aff-review-previous')
-            : button('Undo', recover, 'aff-undo');
     }
 
     function open(initialPage = 'filters', snapshot) {
@@ -166,20 +162,20 @@ export function initializeApp(window, manager = {}) {
         }
 
         snapshot ??= storage.read();
-        const { settings: saved, status } = snapshot;
-        const saveUnavailable = status === 'future' || status === 'unavailable';
+        const { settings: saved } = snapshot;
+        const unavailable = saveUnavailable(snapshot);
         const notice = storageNotice(snapshot);
         const feedName = currentFeed(window.location.pathname);
 
         warning = notice || (!sameSettings(saved, active) ? 'Saved settings changed. Open Filters and apply the latest settings.' : '');
 
-        if (saved && banner.querySelector('.aff-later')) {
-            dismiss();
+        if (saved && banner.isSetup()) {
+            banner.dismiss();
         }
 
         feed.refreshControls();
         editor = openEditor({
-            document,
+            ui,
             feedName,
             settings: saved ?? active ?? defaultSettings(),
             appliedSettings: active,
@@ -187,8 +183,8 @@ export function initializeApp(window, manager = {}) {
             initialPage,
             renderTransfer: options => renderTransfer(options, saved),
             previous: recoveryCopy(snapshot),
-            saveUnavailable,
-            notice: !saved && !saveUnavailable && notice === dismissedNotice ? '' : notice,
+            saveUnavailable: unavailable,
+            notice: !saved && !unavailable && notice === dismissedNotice ? '' : notice,
             onReload() {
                 editor.close();
                 open();
@@ -196,11 +192,7 @@ export function initializeApp(window, manager = {}) {
             onDismissNotice() {
                 dismissedNotice = notice;
             },
-            getCards: feed.cards,
-            canLoadMore: feed.canLoadMore,
-            isPaused: feed.isPaused,
-            isSearching: feed.isSearching,
-            stopSearch: feed.stopSearch,
+            feed,
             onApply: (draft, imported) => withSaveLock(() => apply(draft, imported)),
             onClose() {
                 editor = null;
@@ -219,20 +211,8 @@ export function initializeApp(window, manager = {}) {
                 throw problem;
             }
 
-            warning = '';
             dismissedNotice = null;
-            dismiss();
-
-            if (imported && saved && !sameSettings(verified, saved)) {
-                banner.append(
-                    element('strong', '', 'Settings imported'),
-                    importRecovery(verified, saved),
-                    button('Dismiss', () => dismiss('Use Filters to reopen Import & export.')),
-                );
-            }
-
-            active = verified;
-            feed.apply(verified);
+            applyVerified(verified, { importedFrom: imported && saved });
         }
 
         return editor;
@@ -254,6 +234,7 @@ export function initializeApp(window, manager = {}) {
         disposed = true;
         editor?.close();
         feed.dispose();
+        banner.clear();
         style.remove();
 
         if (menu != null && manager.unregisterMenuCommand) {

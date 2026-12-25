@@ -18,6 +18,7 @@ describe('Config validation', () => {
         [{ remove: { uncommented: 'invalid', unliked: 123 } }, /uncommented should be a boolean.*unliked should be a boolean/],
         [{ options: { targetLoadCount: 0 } }, /targetLoadCount should be a positive non-zero integer/],
         [{ options: { targetLoadCount: 1.5 } }, /targetLoadCount should be a positive non-zero integer/],
+        [{ options: { targetLoadCount: Number.MAX_SAFE_INTEGER + 1 } }, /targetLoadCount should be a positive non-zero integer/],
         [{ runOn: { guestHome: 1 } }, /runOn.guestHome should be a boolean/],
     ]) {
         it('rejects ' + JSON.stringify(overrides), () => {

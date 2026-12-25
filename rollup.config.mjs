@@ -1,12 +1,13 @@
 import { defineConfig } from 'rollup';
-import { INDENT, inlineCss, metadata, trimWrapperPadding } from './scripts/index.mjs';
+import { INDENT, inlineAssets, metadata, trimWrapperPadding } from './scripts/index.mjs';
 
 export default defineConfig({
     input: 'src/main.mjs',
-    plugins: [inlineCss],
+    plugins: [inlineAssets],
     output: {
         file: 'out/activityFeedFilter.user.js',
         format: 'iife',
+        generatedCode: { constBindings: true },
         indent: INDENT,
         banner: metadata + '\n',
         plugins: [trimWrapperPadding],

@@ -5,6 +5,8 @@ export const routes = {
     social: /^\/(?:anime|manga)\/\d+(?:\/[^/]+)?\/social\/?$/,
 };
 
+export const feedNames = Object.keys(routes);
+
 export function currentFeed(path) {
-    return Object.keys(routes).find(name => routes[name].test(path));
+    return feedNames.find(name => routes[name].test(path));
 }

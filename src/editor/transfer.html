@@ -1,0 +1,83 @@
+<template id="transfer">
+    <section>
+        <h3>Import 1.x settings or restore a backup</h3>
+        <p>Choose a 1.8–1.8.6 script, text file or 2.0 JSON backup. You can also paste the script or its config. Review your copy locally before applying.</p>
+        <div class="aff-tools" data-ref="tools">
+            <button type="button" class="aff-file" data-ref="file">Choose file</button>
+            <button type="button" class="aff-paste" data-ref="paste">Paste text</button>
+        </div>
+        <div class="aff-source" data-ref="target"></div>
+        <div class="aff-error" role="alert" tabindex="-1" data-ref="error"></div>
+        <details>
+            <summary>No backup of your edited script?</summary>
+            <p>Check your manager backups or another browser, profile or device that still has the edited script. Save it before it updates. A fresh download contains only defaults and cannot recover your edits. If no copy survives, choose Defaults to rebuild your shared rules.</p>
+        </details>
+    </section>
+    <section>
+        <h3>Export preferences</h3>
+        <p data-ref="exportHelp">Save a JSON copy of the last applied settings, including inactive custom rules.</p>
+        <button type="button" class="aff-export" data-ref="backup">Download saved backup</button>
+    </section>
+    <section data-ref="previous">
+        <h3>Previous settings</h3>
+        <p data-ref="restoreHelp">Compare your saved settings with the copy from before your last change.</p>
+        <button type="button" class="aff-link aff-restore" data-ref="restore">Review previous settings</button>
+    </section>
+</template>
+
+<template id="paste-host">
+    <div class="aff-paste-host"></div>
+</template>
+
+<template id="image-choice">
+    <h3>Did Images also match GIFs?</h3>
+    <p>No version was found. Versions 1.8 through 1.8.2 included GIFs. From 1.8.3, GIFs were separate.</p>
+    <div class="aff-tools">
+        <button type="button" class="aff-include" data-ref="include">Include GIFs</button>
+        <button type="button" data-ref="separate">Keep separate</button>
+        <button type="button" class="aff-another-file" data-ref="another">Choose another file</button>
+        <button type="button" class="aff-back" data-ref="back">Back</button>
+    </div>
+</template>
+
+<template id="review">
+    <section class="aff-review">
+        <h3 tabindex="-1" data-ref="title"></h3>
+        <p data-ref="recoveryHelp">These are the settings from before your last saved change.</p>
+        <p data-ref="linked">Linked conditions replace their individual switches, even when those switches were off.</p>
+        <details data-ref="details">
+            <summary>Original 1.x settings</summary>
+        </details>
+        <p>Apply to all feeds saves this draft. Discard changes closes the editor without saving.</p>
+        <div class="aff-tools">
+            <button type="button" class="aff-link" data-ref="defaults">Edit defaults</button>
+            <button type="button" class="aff-link" data-ref="preferences">Edit preferences</button>
+            <button type="button" class="aff-link aff-discard" data-ref="discard">Start over</button>
+        </div>
+    </section>
+</template>
+
+<template id="review-issue">
+    <div class="aff-warning">
+        <button type="button" class="aff-link aff-fix-field" data-ref="fix">Go to field</button>
+        <p data-ref="blankHelp">Removing blank keywords also clears them from inactive lists. If a list has no phrases left, its keyword rules are removed.</p>
+        <button type="button" class="aff-link aff-remove-blank-keywords" data-ref="clear">Remove blank keywords</button>
+    </div>
+</template>
+
+<template id="review-comparison">
+    <div>
+        <p data-ref="summary">No saved settings to replace.</p>
+        <dl class="aff-compare" data-ref="list"></dl>
+    </div>
+</template>
+
+<template id="review-row">
+    <dt data-ref="term"></dt>
+    <dd data-ref="description"><span class="aff-before" data-ref="previous"></span></dd>
+</template>
+
+<template id="original-settings">
+    <strong data-ref="heading"></strong>
+    <p data-ref="fields"></p>
+</template>
