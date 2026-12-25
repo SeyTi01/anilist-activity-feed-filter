@@ -15,6 +15,50 @@ describe('Rule match details', () => {
 
     afterEach(() => dom.dispose());
 
+    it('reveals examples inside the results without scrolling the dialog to the toggle', async () => {
+        dom = createEditorDom({ cards: activities.uncommented, after: '' });
+        const { window, document, get, open, check } = dom;
+        const scrolled = [];
+        let resize;
+
+        window.ResizeObserver = class {
+            constructor(callback) {
+                resize = callback;
+            }
+
+            observe() {}
+            disconnect() {}
+        };
+
+        window.HTMLElement.prototype.scrollIntoView = function () {
+            scrolled.push(this);
+        };
+
+        open();
+        check('No comments');
+        const panel = get('.aff-breakdown');
+        const heading = panel.querySelector('summary');
+        const results = get('.aff-results');
+        const reasons = get('.aff-reasons');
+
+        heading.focus();
+        await toggle(panel);
+        resize([{ target: results }]);
+        expect(document.activeElement).to.equal(heading);
+        // jsdom has no layout. Put the examples below the visible rule counts.
+        Object.defineProperty(reasons, 'offsetTop', { value: 240 });
+        reasons.querySelector('summary').focus();
+        await toggle(reasons);
+        expect(results.scrollTop).to.be.greaterThan(0).and.at.most(reasons.offsetTop);
+        expect(get('.aff-hits').textContent).to.include('Activity 1');
+        heading.focus();
+        await toggle(panel);
+        resize([{ target: results }]);
+        expect(scrolled).to.be.empty;
+        expect(document.activeElement).to.equal(heading);
+        expect(reasons.open).to.be.false;
+    });
+
     it('counts all hits per rule but each activity only once, including hidden cards and repeated IDs in both modes', async () => {
         const initial = defaultSettings();
         const post = textActivity('Star 月' + image, { likes: 0 });

@@ -63,7 +63,8 @@ export function createPreview(document, getCards) {
     const why = element('summary', '', 'Why this matched');
     const reasons = element('details', 'aff-reasons', why, list, controls);
     const heading = element('summary', '', 'Matches by rule');
-    const panel = element('details', 'aff-breakdown', heading, counts, total, reasons);
+    const results = element('div', 'aff-results', counts, total, reasons);
+    const panel = element('details', 'aff-breakdown', heading, results);
     let rules;
     let hits = [];
     let page = 0;
@@ -162,7 +163,15 @@ export function createPreview(document, getCards) {
     range.setAttribute('role', 'status');
     panel.hidden = true;
     panel.ontoggle = () => panel.open && rules ? update(rules) : collapse();
-    reasons.ontoggle = () => showPage(page);
 
-    return { element: panel, update, clear };
+    reasons.ontoggle = () => {
+        showPage(page);
+
+        if (reasons.open) {
+            // Reveal the examples even if a long list of counts already fills the panel.
+            results.scrollTop = reasons.offsetTop - 8;
+        }
+    };
+
+    return { element: panel, results, update, clear };
 }

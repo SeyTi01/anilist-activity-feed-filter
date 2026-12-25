@@ -2,7 +2,7 @@ import { expect } from 'chai';
 import { defaultSettings } from '../src/settings.mjs';
 import { activities, createEditorDom } from './fixtures/index.mjs';
 
-describe('Rule guidance and examples', () => {
+describe('Rule guidance and editing', () => {
     let dom;
 
     afterEach(() => dom.dispose());
@@ -48,38 +48,29 @@ describe('Rule guidance and examples', () => {
         expect(warnings()).to.equal('');
     });
 
-    it('previews Keep discussions and can undo the example without losing unsaved edits', async () => {
+    it('previews No comments alongside an existing keyword group and keeps both rules on Apply', async () => {
         const initial = defaultSettings();
 
         initial.shared.mode = 'only';
-        initial.shared.groups = [['images', 'containsStrings']];
-        initial.shared.keywords = [['Star']];
-        dom = createEditorDom({ initial, cards: activities.uncommented + activities.text, after: '' });
-        const { open, get, check, apply, manager, visibleCards } = dom;
+        initial.shared.groups = [['text', 'containsStrings']];
+        initial.shared.keywords = [['Text']];
+        dom = createEditorDom({ initial, cards: activities.uncommented + activities.text + activities.images, after: '' });
+        const { open, get, check, apply, manager, visibleCards, feed } = dom;
 
         open();
-        check('No likes');
-        get('.aff-keep-discussions').click();
-        expect(get('.aff-count').textContent).to.include('1 of 2');
-        expect(get('.aff-choices :checked').parentElement.textContent).to.equal('No comments');
-        expect(get('.aff-phrases').hidden).to.be.false;
-        expect(visibleCards()).to.be.empty;
+        check('Hide matching');
+        expect(get('.aff-count').textContent).to.include('2 of 3');
+        check('No comments');
+        expect(get('.aff-count').textContent).to.include('1 of 3');
+        expect(visibleCards()).to.deep.equal([feed.children[1]]);
         expect(manager.storage.read().settings).to.deep.equal(initial);
-        get('.aff-keep-discussions').click();
-        expect(get('.aff-undo-draft').closest('[hidden]')).to.be.null;
-        get('.aff-undo-draft').click();
-        expect(get('.aff-choices :checked').parentElement.textContent).to.equal('No likes');
-        expect(get('.aff-mode :checked').value).to.equal('only');
-        expect(get('.aff-keyword').value).to.equal('Star');
-        get('.aff-keep-discussions').click();
         await apply();
+        expect(visibleCards()).to.deep.equal([feed.children[2]]);
         expect(manager.storage.read().settings.shared).to.deep.include({
             mode: 'hide',
-            groups: [['uncommented']],
-            keywords: [['Star']],
+            groups: [['text', 'containsStrings'], ['uncommented']],
+            keywords: [['Text']],
         });
-
-        expect(visibleCards()).to.have.length(1);
     });
 
     it('offers to clear saved phrases only once all keyword rules are off, with draft undo', async () => {
@@ -96,7 +87,9 @@ describe('Rule guidance and examples', () => {
         expect(get('.aff-phrases').hidden).to.be.true;
         get('[aria-label="Remove group 1"]').click();
         expect(get('.aff-phrases').hidden).to.be.false;
-        expect(get('.aff-phrases').textContent).to.include('settings and backups');
+        const description = get('.aff-clear-phrases').getAttribute('aria-describedby');
+
+        expect(dom.document.getElementById(description).textContent).to.include('settings and backups');
         get('.aff-clear-phrases').click();
         expect(get('.aff-phrases').hidden).to.be.true;
         expect(manager.storage.read().settings).to.deep.equal(initial);

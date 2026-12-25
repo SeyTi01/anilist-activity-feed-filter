@@ -1,6 +1,6 @@
 # Changelog
 
-## Version 2.0.0-beta.4 (Preview)
+## Version 2.0.0-beta.5 (Preview)
 
 **Before updating, save the full edited 1.x script from your userscript manager.** An update can replace your only copy. After updating, choose **Import 1.x settings** on AniList. A fresh download cannot recover personal edits. See the [migration and recovery guide](README.md#bring-your-settings-from-1x).
 
@@ -8,7 +8,7 @@
 
 - Open **Filters** beside a feed or **Activity filters…** in the manager. Preview loaded activities, edit a draft and apply it without reloading. Pause temporarily to see every card.
 - Hide matches or show only matches. Combine conditions with AND and OR, add phrases and required terms and choose whether to match case.
-- Try **Keep discussions**, jump to unfinished fields and check warnings about conflicting or redundant rules. Expand **Matches by rule** to see counts and why each activity matched.
+- Jump to unfinished fields and check warnings about conflicting or redundant rules. Expand **Matches by rule** to see counts and why each activity matched.
 - Edit any feed from **Preferences**. See which feeds will change, resume saved custom rules or copy the defaults. Changes to other feeds preserve a pause or search on this page.
 - Undo resets and clear inactive phrases separately. See the difference between setup, disabled filters, paused filters and automatic loading with zero rules.
 - Compare the previous save under **Import & export**. Dismiss recovery notices without losing the backup.

@@ -80,18 +80,9 @@ export function rulesForm(document, rules, refresh, remember) {
     const combinations = element('div', 'aff-groups');
     const keywords = element('div', 'aff-groups');
     const warnings = element('div', 'aff-rule-warnings');
-    const example = actionWithHelp(
-        'aff-example',
-        button('Keep discussions', keepDiscussions, 'aff-link aff-keep-discussions'),
-        'Hides posts without comments, replacing these rules and groups.',
-    );
-
-    const inactive = actionWithHelp(
-        'aff-phrases',
-        button('Clear saved phrases', clearPhrases, 'aff-link aff-clear-phrases'),
-        'Inactive phrases stay in settings and backups until cleared.',
-    );
-
+    const clear = button('Clear saved phrases', clearPhrases, 'aff-link aff-clear-phrases');
+    const inactiveHint = element('span', '', 'Inactive phrases stay in settings and backups until cleared.');
+    const inactive = element('p', 'aff-phrases', clear, ' ', inactiveHint);
     const addGroup = button('+ Add group', () => {
         rules.groups.push(['', '']);
         drawGroups();
@@ -107,29 +98,6 @@ export function rulesForm(document, rules, refresh, remember) {
     const phraseHelp = element('p', '', 'All keyword rules and groups here share this list. Turning them off keeps phrases in settings and backups.');
     const keywordSection = section('Keywords', addPhrase, element('div', '', phraseHelp, keywords, caseSensitive));
     let keywordChoice;
-
-    function actionWithHelp(name, control, text) {
-        const hint = element('span', '', text);
-
-        hint.id = name + '-hint';
-        control.setAttribute('aria-describedby', hint.id);
-
-        return element('p', name, control, ' ', hint);
-    }
-
-    function keepDiscussions() {
-        if (rules.mode === 'hide' && rules.groups.length === 1 && rules.groups[0].length === 1 && rules.groups[0][0] === 'uncommented') {
-            return;
-        }
-
-        remember('Applied example');
-        rules.mode = 'hide';
-        rules.groups = [['uncommented']];
-        mode.querySelector('[value="hide"]').checked = true;
-        drawChoices();
-        drawGroups();
-        choices.querySelector(':checked').focus();
-    }
 
     function clearPhrases() {
         remember('Cleared phrases');
@@ -360,31 +328,28 @@ export function rulesForm(document, rules, refresh, remember) {
         caseSensitive.hidden = !rules.keywords.length;
     }
 
-    function drawChoices() {
-        choices.replaceChildren();
+    for (const [name, label] of Object.entries(labels)) {
+        const enabled = rules.groups.some(group => group.length === 1 && group[0] === name);
+        const choice = check(label, enabled, checked => standalone(name, checked));
 
-        for (const [name, label] of Object.entries(labels)) {
-            const enabled = rules.groups.some(group => group.length === 1 && group[0] === name);
-            const choice = check(label, enabled, checked => standalone(name, checked));
-
-            if (name === 'containsStrings') {
-                keywordChoice = choice.querySelector('input');
-            }
-
-            choices.append(choice);
+        if (name === 'containsStrings') {
+            keywordChoice = choice.querySelector('input');
         }
+
+        choices.append(choice);
     }
 
     const mode = element('div', 'aff-mode', chooseMode('hide', 'Hide matching'), chooseMode('only', 'Only show matching'));
 
+    inactiveHint.id = 'aff-phrases-hint';
+    clear.setAttribute('aria-describedby', inactiveHint.id);
     warnings.setAttribute('role', 'status');
     form.append(
         mode,
-        section('Standalone rules', element('span', 'aff-hint', 'Match any'), element('div', '', choices, inactive, example)),
+        section('Standalone rules', element('span', 'aff-hint', 'Match any'), element('div', '', choices, inactive)),
         section('Combinations', addGroup, element('div', '', combinations, warnings)),
     );
 
-    drawChoices();
     drawGroups();
 
     return form;

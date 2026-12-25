@@ -6,7 +6,7 @@ Control the content displayed in your activity feeds.
 >
 > An update can overwrite your changes. Open the installed script in your userscript manager, copy all the code, and save it in a text file. If automatic updates are enabled, do this now. The copy on Greasy Fork only contains the default settings.
 
-With the [2.0 preview](#20-preview), you can keep discussions on anime and manga pages, hide GIFs on Home and leave profiles alone. Check the effect on loaded activities before saving. See [what changed](changelog.md).
+With the [2.0 preview](#20-preview), you can show only activities with comments on anime and manga pages, hide GIFs on Home and leave profiles alone. Check the effect on loaded activities before saving. See [what changed](changelog.md).
 
 ## Installation
 
@@ -29,7 +29,9 @@ On a feed with no saved settings, choose **Configure**, **Import 1.x settings** 
 
 The label beside **Filters** shows whether setup is pending, the feed is disabled or paused, or your settings need attention. An active feed shows its rule count. **0 rules · Auto-load** means all activities are visible and the minimum still applies.
 
-To find discussions on an anime page, open **Filters**, choose **Custom · Copy defaults** and select **Keep discussions**. This example replaces the current rules with **Hide matching** and **No comments**. Choose **Undo** to go back or **Apply** to keep the discussions. **Pause** reveals all cards and stops automatic loading. If you edit only another feed, this feed stays paused. The preview shows what you will see after resuming.
+To see only activities with comments on anime and manga Social, open **Filters** and choose **Custom · Copy defaults**. Under **Hide matching**, check only **No comments** and leave **Combinations** empty. Review the preview, then choose **Apply**.
+
+**Pause** reveals all cards and stops automatic loading. If you edit only another feed, this feed stays paused. The preview shows what you will see after resuming.
 
 In **Preferences**, use **Edit** beside any feed, including signed-out Home. The preview always counts activities on the page you have open. Check the names of the affected feeds above **Apply**.
 

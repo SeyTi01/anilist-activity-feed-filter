@@ -37,29 +37,38 @@ function showText(node, value) {
     }
 }
 
-function watchLayout(dialog, body) {
+function watchLayout(dialog, workspace, results) {
     const { defaultView: window } = dialog.ownerDocument;
 
     if (!window.ResizeObserver) {
         return;
     }
 
-    const observer = new window.ResizeObserver(() => {
+    const observer = new window.ResizeObserver((entries) => {
         // Notices and long summaries can leave too little room for a separate scrolling panel.
-        const fixed = Array.from(dialog.children).filter(child => child !== body);
+        const fixed = Array.from(dialog.children).filter(child => child !== workspace);
         const available = dialog.clientHeight - fixed.reduce((height, child) => height + child.offsetHeight, 0);
 
         dialog.classList.toggle('aff-scroll-dialog', available < 160);
+
+        // Share the editor's existing space with the results without moving the footer.
+        results.style.setProperty('--aff-results-limit', `${Math.round(workspace.clientHeight * 0.6)}px`);
+        workspace.style.setProperty('--aff-results-height', `${results.offsetHeight}px`);
         const focus = dialog.ownerDocument.activeElement;
 
         if (dialog.contains(focus) && focus !== dialog) {
-            const expanded = focus.matches('details[open] > summary');
+            if (focus.closest('.aff-breakdown') && entries.every(entry => entry.target === results)) {
+                return;
+            }
+
+            const expanded = focus.matches('.aff-body details[open] > summary');
 
             focus.scrollIntoView({ block: expanded ? 'start' : 'nearest', inline: 'nearest' });
         }
     });
 
     observer.observe(dialog);
+    observer.observe(results);
 
     for (const child of dialog.children) {
         observer.observe(child);
@@ -101,6 +110,7 @@ export function openEditor({
     const back = button('Back to review', openReview, 'aff-link');
     const reviewing = element('div', 'aff-reviewing', reviewText, back);
     const body = element('div', 'aff-body');
+    const workspace = element('div', 'aff-workspace', body);
     const count = element('strong', 'aff-count');
     const summary = element('span', 'aff-summary');
     const breakdown = createPreview(document, getCards);
@@ -585,7 +595,7 @@ export function openEditor({
         dialog.append(banner);
     }
 
-    dialog.append(body, footer);
+    dialog.append(workspace, footer);
     document.body.append(dialog);
     showPage(Object.hasOwn(pages, initialPage) ? initialPage : 'filters');
 
@@ -595,7 +605,7 @@ export function openEditor({
         dialog.open = true;
     }
 
-    layout = watchLayout(dialog, body);
+    layout = watchLayout(dialog, workspace, breakdown.results);
     tabs.querySelector('[aria-selected="true"]').focus();
 
     return { refresh: previewCards, close, dialog, reviewPrevious };

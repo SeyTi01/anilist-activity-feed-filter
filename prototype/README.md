@@ -7,7 +7,7 @@ This demo uses six sample activities and the same rule evaluator as the feed. **
 ## Walkthrough
 
 1. Open **Filters** beside **Recent Activity** on **Anime & manga Social**. **Default** also changes Home. Switch to **Custom · Copy defaults** to keep Home unchanged.
-2. Choose **Keep discussions**. Three of the six activities would remain. Expand **Matches by rule** and **Why this matched**.
+2. With **Hide matching** selected, check **No comments**. Three of the six activities would remain. Expand **Matches by rule** and **Why this matched**.
 3. Choose **Add group**, then **Images** and **No likes**. Two remain. Check **Images** as a standalone rule to see the overlap warning. Uncheck it to continue.
 4. Check **Keywords** and follow **Go to field** from Preferences. Enter `opening theme` and toggle **Match case**. Uncheck **Keywords** and try **Clear saved phrases**, then **Undo**.
 5. Apply the draft. Try **Pause** and edit **Signed-out home** from **Preferences**. Leave the Social rules and minimum alone and apply. Social stays paused. Switch feeds to check your changes.
