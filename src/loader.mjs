@@ -143,6 +143,11 @@ export class FeedLoader {
             return;
         }
 
+        // The last page and removal of its scroller can arrive in separate updates.
+        if (this.state === 'timeout' && arrived) {
+            this.lateArrival = true;
+        }
+
         if (this.state === 'cancelled' || this.state === 'timeout') {
             return this.showResult();
         }
@@ -180,6 +185,7 @@ export class FeedLoader {
 
     waitForPage(counts = this.counts()) {
         this.state = 'waiting';
+        this.lateArrival = false;
         this.trigger = findLoadTrigger(this.feed);
         this.ui.show(counts);
         this.updateScroll();
@@ -226,7 +232,8 @@ export class FeedLoader {
     }
 
     showResult(counts = this.counts()) {
-        const timedOut = this.state === 'timeout';
+        const ended = !this.trigger;
+        const timedOut = this.state === 'timeout' && !(this.lateArrival && ended);
         const canRetry = this.trigger && (this.entries.size || this.canStartEmpty());
 
         const retry = () => {
@@ -236,7 +243,7 @@ export class FeedLoader {
 
         this.ui.showResult(this.feed, counts, {
             timedOut,
-            ended: !this.trigger,
+            ended,
             retry: timedOut && canRetry ? retry : null,
         });
     }

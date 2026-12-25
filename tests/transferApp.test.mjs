@@ -320,6 +320,31 @@ describe('Setup, import review and recovery', () => {
         expect(get('.aff-banner')).to.be.null;
     });
 
+    it('keeps import Undo available when another tab is saving', async () => {
+        const initial = defaultSettings();
+        const imported = { ...initial, targetLoadCount: 6 };
+
+        dom = createEditorDom({ initial, after: '' });
+        const { get, open, apply, manager, window, flush } = dom;
+
+        open();
+        get('#aff-tab-transfer').click();
+        await chooseFile(dom, exportPreferences(imported), 'backup.json');
+        await apply();
+        const before = new Map(manager.values);
+
+        window.navigator.locks = { request: async (name, options, action) => action(null) };
+        get('.aff-undo').click();
+        await flush();
+        expect(manager.values).to.deep.equal(before);
+        expect(get('.aff-banner').textContent).to.include('Another tab');
+        window.navigator.locks.request = async (name, options, action) => action({ name });
+        get('.aff-undo').click();
+        await flush();
+        expect(manager.storage.read().settings).to.deep.equal(initial);
+        expect(get('.aff-banner')).to.be.null;
+    });
+
     async function importOverBlankKeywords() {
         const manager = createManager();
         const before = defaultSettings();

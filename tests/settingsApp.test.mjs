@@ -371,6 +371,54 @@ describe('Settings shared between two tabs', () => {
         second.dispose();
     });
 
+    it('keeps the second draft when two tabs try to save during the same commit', async () => {
+        const held = new Set();
+        const locks = {
+            async request(name, options, action) {
+                if (held.has(name) && options.ifAvailable) {
+                    return action(null);
+                }
+
+                held.add(name);
+
+                try {
+                    return action({ name });
+                } finally {
+                    held.delete(name);
+                }
+            },
+        };
+
+        first.window.navigator.locks = locks;
+        second.window.navigator.locks = locks;
+        first.openDefaults();
+        second.openDefaults();
+        first.check('Images');
+        second.check('GIFs');
+        const write = manager.values.set.bind(manager.values);
+
+        manager.values.set = (key, value) => {
+            if (key === 'activityFeedFilter.previous') {
+                manager.values.set = write;
+                second.get('.aff-primary').click();
+            }
+
+            return write(key, value);
+        };
+
+        await first.apply();
+        expect(first.get('dialog')).to.be.null;
+        expect(second.get('footer .aff-error').textContent).to.include('Another tab');
+        expect(second.get('.aff-summary').textContent).to.include('GIFs');
+        const saved = manager.storage.read();
+
+        expect(saved.settings.shared.groups).to.deep.equal([['uncommented'], ['images']]);
+        expect(saved.previous.shared.groups).to.deep.equal([['uncommented']]);
+        await second.apply();
+        expect(second.get('.aff-reload')).not.to.be.null;
+        expect(manager.storage.read()).to.deep.equal(saved);
+    });
+
     it('retains a stale draft without overwriting another tab’s minimum and explicitly reloads before retry', async () => {
         first.openDefaults();
         second.open();

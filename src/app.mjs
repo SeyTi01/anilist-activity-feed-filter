@@ -100,10 +100,33 @@ export function initializeApp(window, manager = {}) {
         }
     }
 
+    // Keep the snapshot check and all manager writes together across AniList tabs.
+    function withSaveLock(write) {
+        const locks = window.navigator?.locks;
+
+        if (!locks) {
+            return write();
+        }
+
+        const owner = editor;
+
+        return locks.request('activityFeedFilter.settings', { ifAvailable: true }, (lock) => {
+            if (disposed || owner !== editor) {
+                return;
+            }
+
+            if (!lock) {
+                throw new Error('Another tab is saving filters. Try again when it finishes.');
+            }
+
+            write();
+        });
+    }
+
     function importRecovery(imported, before) {
         const needsReview = hasBlankKeywords(before);
 
-        function recover() {
+        async function recover({ currentTarget }) {
             try {
                 if (needsReview) {
                     const snapshot = storage.readRecovery(imported, before);
@@ -113,11 +136,19 @@ export function initializeApp(window, manager = {}) {
                     return;
                 }
 
-                active = storage.restore(imported, before);
-                warning = '';
-                dismiss('Previous settings restored.');
-                feed.apply(active);
+                await withSaveLock(() => {
+                    if (banner.contains(currentTarget)) {
+                        active = storage.restore(imported, before);
+                        warning = '';
+                        dismiss('Previous settings restored.');
+                        feed.apply(active);
+                    }
+                });
             } catch (problem) {
+                if (!banner.contains(currentTarget)) {
+                    return;
+                }
+
                 warning = problem.message;
                 feed.refreshControls();
                 banner.querySelector('strong').textContent = problem.message;
@@ -170,37 +201,39 @@ export function initializeApp(window, manager = {}) {
             isPaused: feed.isPaused,
             isSearching: feed.isSearching,
             stopSearch: feed.stopSearch,
-            onApply(draft, imported) {
-                let verified;
-
-                try {
-                    verified = storage.save(draft, snapshot);
-                } catch (problem) {
-                    warning = 'Your last save failed. Open Filters to check your settings.';
-                    feed.refreshControls();
-
-                    throw problem;
-                }
-
-                warning = '';
-                dismissedNotice = null;
-                dismiss();
-
-                if (imported && saved && !sameSettings(verified, saved)) {
-                    banner.append(
-                        element('strong', '', 'Settings imported'),
-                        importRecovery(verified, saved),
-                        button('Dismiss', () => dismiss('Use Filters to reopen Import & export.')),
-                    );
-                }
-
-                active = verified;
-                feed.apply(verified);
-            },
+            onApply: (draft, imported) => withSaveLock(() => apply(draft, imported)),
             onClose() {
                 editor = null;
             },
         });
+
+        function apply(draft, imported) {
+            let verified;
+
+            try {
+                verified = storage.save(draft, snapshot);
+            } catch (problem) {
+                warning = 'Your last save failed. Open Filters to check your settings.';
+                feed.refreshControls();
+
+                throw problem;
+            }
+
+            warning = '';
+            dismissedNotice = null;
+            dismiss();
+
+            if (imported && saved && !sameSettings(verified, saved)) {
+                banner.append(
+                    element('strong', '', 'Settings imported'),
+                    importRecovery(verified, saved),
+                    button('Dismiss', () => dismiss('Use Filters to reopen Import & export.')),
+                );
+            }
+
+            active = verified;
+            feed.apply(verified);
+        }
 
         return editor;
     }

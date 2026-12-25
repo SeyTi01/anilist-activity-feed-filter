@@ -357,6 +357,34 @@ describe('Loading the current batch', () => {
         return card;
     }
 
+    it('reports the end of a timed-out batch only after a new activity arrives and pagination ends', async () => {
+        dom = createEditorDom({ initial: defaultSettings() });
+        const { get, feed, clock, clicks, flush } = dom;
+        const trigger = get('.scroller');
+
+        feed.append(discussion(1), discussion(2));
+        await flush();
+        clock.tick(200);
+        get('.load-more').click();
+        clock.tick(15000);
+        feed.firstElementChild.replaceWith(discussion(1));
+        trigger.remove();
+        await flush();
+        expect(get('.aff-feed-status').textContent).to.include('Loading timed out');
+        expect(get('.aff-retry')).to.be.null;
+        feed.after(trigger);
+        feed.append(discussion(3));
+        await flush();
+        expect(get('.aff-retry')).to.exist;
+        expect(get('.aff-feed-status').textContent).to.include('1 of 2 found · new activities');
+        trigger.remove();
+        await flush();
+        expect(get('.aff-feed-status').textContent).to.include('No more results').and.to.include('1 of 2 found · new activities');
+        expect(get('.aff-retry, .aff-loading')).to.be.null;
+        expect(clock.countTimers()).to.equal(0);
+        expect(clicks).to.have.length(1);
+    });
+
     it('does not count a redraw of a seen ID as a page response or postpone the no-card timeout', async () => {
         dom = createEditorDom({ initial: defaultSettings() });
         const { get, feed, clock, clicks, flush } = dom;
