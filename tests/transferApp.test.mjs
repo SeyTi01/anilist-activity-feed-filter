@@ -66,24 +66,19 @@ describe('Setup, import review and recovery', () => {
 
     afterEach(() => dom.dispose());
 
-    it('dismisses setup across feed replacements without writing defaults or starting a load', async () => {
+    it('offers setup through Filters alone across feed replacements without saving or loading', async () => {
         dom = createEditorDom({ cards: feedHeading + activities.text });
-        const { all, feed, get, flush, manager, clicks, clock } = dom;
+        const { feed, get, flush, manager, clicks, clock } = dom;
 
-        feed.replaceWith(feed.cloneNode(true));
-        await flush();
-        expect(all('.aff-banner')).to.have.length(1);
-        get('.aff-configure').click();
+        expect(get('.aff-banner')).to.be.null;
+        dom.open();
         expect(get('#aff-tab-filters').getAttribute('aria-selected')).to.equal('true');
         get('.aff-cancel').click();
-        get('.aff-later').click();
         expect(dom.document.activeElement).to.equal(get('.aff-open'));
-        expect(get('.aff-announcement').textContent).to.include('Filters').and.to.include('reload');
-        const current = get('.activity-feed');
-
-        current.replaceWith(current.cloneNode(true));
+        feed.replaceWith(feed.cloneNode(true));
         await flush();
         expect(get('.aff-banner')).to.be.null;
+        expect(get('.aff-open').getAttribute('aria-label')).to.equal('Filters, Set up');
         manager.open();
         dom.selectTab('transfer');
         expect(get('details').textContent).to.include('another browser').and.to.include('cannot recover');
@@ -99,7 +94,7 @@ describe('Setup, import review and recovery', () => {
         const pending = Promise.withResolvers();
 
         window.MessageChannel = undefined;
-        get('.aff-import').click();
+        dom.open('transfer');
         get('.aff-paste').click();
         expect(get('.aff-body .aff-error').textContent).to.include('text file');
         await chooseFile(dom, pending.promise);
@@ -112,7 +107,7 @@ describe('Setup, import review and recovery', () => {
 
     it('keeps the paste outline until focus leaves the frame', () => {
         dom = createEditorDom();
-        dom.get('.aff-import').click();
+        dom.open('transfer');
         withPasteFrame(dom, (child, input) => {
             const outline = () => child.getComputedStyle(input).outline;
 
@@ -135,7 +130,7 @@ describe('Setup, import review and recovery', () => {
         const { get, window, clock, manager } = dom;
 
         window.MessageChannel = MessageChannel;
-        get('.aff-import').click();
+        dom.open('transfer');
         get('.aff-paste').click();
         const host = get('.aff-paste-host');
 
@@ -313,7 +308,7 @@ describe('Setup, import review and recovery', () => {
         const minimum = 'input[type="number"]';
         const second = '[aria-label="Group 1, condition 2"]';
 
-        get('.aff-import').click();
+        dom.open('transfer');
         await chooseBackup(dom);
         dom.selectTab('preferences');
         change(minimum, '');
@@ -345,7 +340,7 @@ describe('Setup, import review and recovery', () => {
         dom = createEditorDom();
         const { get, window, document } = dom;
 
-        get('.aff-import').click();
+        dom.open('transfer');
         await chooseBackup(dom);
         expect(document.activeElement).to.equal(get('.aff-review h3'));
         get('#aff-tab-preferences').focus();
@@ -546,7 +541,7 @@ describe('Setup, import review and recovery', () => {
         dom = createEditorDom({ cards: activities.text + activities.message, after: '' });
         const { get, change, apply, manager } = dom;
 
-        get('.aff-import').click();
+        dom.open('transfer');
         expect(get('.aff-export')).to.be.null;
         await chooseBackup(dom, backup);
         const count = get('.aff-count').textContent;
@@ -603,7 +598,7 @@ describe('Setup, import review and recovery', () => {
         dom = createEditorDom();
         const { get, manager, apply } = dom;
 
-        get('.aff-import').click();
+        dom.open('transfer');
         await chooseFile(dom, JSON.stringify(legacy));
         expect(get('.aff-review .aff-warning').textContent).to.include('blank');
         dom.selectTab('defaults');
@@ -627,7 +622,7 @@ describe('Setup, import review and recovery', () => {
         dom = createEditorDom({ cards: activities.text, after: '' });
         const { get, document, change, apply, manager } = dom;
 
-        get('.aff-import').click();
+        dom.open('transfer');
         await chooseBackup(dom, backup);
         get('.aff-fix-field').click();
         expect(get('#aff-tab-defaults').getAttribute('aria-selected')).to.equal('true');
@@ -651,7 +646,7 @@ describe('Setup, import review and recovery', () => {
         dom = createEditorDom();
         const { get, manager, apply } = dom;
 
-        get('.aff-import').click();
+        dom.open('transfer');
         await chooseBackup(dom, backup);
         expect(get('.aff-review .aff-warning').textContent).to.include('blank');
         dom.selectTab('filters');
@@ -678,7 +673,7 @@ describe('Setup, import review and recovery', () => {
         dom = createEditorDom();
         const { get, document, apply, manager } = dom;
 
-        get('.aff-import').click();
+        dom.open('transfer');
         await chooseBackup(dom, backup);
         dom.selectTab('preferences');
         expect(get('.aff-summary').textContent).to.include('inactive');

@@ -24,7 +24,7 @@ describe('Bundled userscript', () => {
     }
 
     function pasteAndReadRegExpInput(dom, text) {
-        dom.get('.aff-import').click();
+        editorActions(dom).open('transfer');
         pasteBackup(dom, text);
 
         // The feed observer's next route match would mask a retained paste.

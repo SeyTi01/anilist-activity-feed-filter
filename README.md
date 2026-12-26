@@ -12,7 +12,7 @@ Hide GIFs on Home, skip posts with certain keywords, or show only activities wit
 
 ## Show only activities with comments
 
-1. Open the **Social** tab on an anime or manga page and choose **Configure**. If you've already set up filters, open **Filters** beside the feed heading.
+1. Open the **Social** tab on an anime or manga page and choose **Filters** beside the feed heading.
 2. Choose **Custom** to filter anime and manga Social feeds without changing Home or profiles.
 3. Under **Hide matching**, select **No comments**.
 4. Check the preview and choose **Apply**. If too few activities remain, **Apply & search** looks for more.
@@ -23,7 +23,7 @@ Use **Pause** to see everything again without losing your filters.
 
 ## Bring your settings from 1.x
 
-After updating to 2.0, choose **Import 1.x settings** on AniList. Select your saved script (versions 1.8–1.8.6), review your filters, then choose **Apply to all feeds**.
+After updating to 2.0, open **Filters → Import & export** on AniList. Use **Choose file** to select your saved script (versions 1.8–1.8.6), review your filters, then choose **Apply to all feeds**.
 
 If the update already replaced your edits, check your manager's backups or another browser or device. A fresh download only includes the default settings.
 

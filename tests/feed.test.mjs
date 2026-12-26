@@ -3,23 +3,20 @@ import { convertLegacy, defaultSettings, watchFeed } from '../src/index.mjs';
 import { activities, feedHeading, createEditorDom, createFeedDom, image, emptyScroller, loadMore, markCopies, scroller, settings, textActivity } from './fixtures/index.mjs';
 
 describe('Feed lifecycle', () => {
-    it('ignores setup actions while the banner is off the page and re-enables them on remount', async () => {
+    it('retires the old Filters button and offers setup on the remounted feed', async () => {
         const { get, feed, flush, dispose } = createEditorDom();
 
         try {
-            const configure = get('.aff-configure');
-            const importSettings = get('.aff-import');
-            const later = get('.aff-later');
+            const open = get('.aff-open');
 
             feed.remove();
             await flush();
-            configure.click();
-            importSettings.click();
-            later.click();
+            open.click();
             expect(get('dialog')).to.be.null;
             get('.scroller').before(feed);
             await flush();
-            get('.aff-configure').click();
+            expect(get('.aff-banner')).to.be.null;
+            get('.aff-open').click();
             expect(get('dialog')).to.exist;
         } finally {
             dispose();
@@ -71,6 +68,39 @@ describe('Loading the current batch', () => {
 
     afterEach(() => dom.dispose());
 
+    it('finishes a quick load without revealing the search card', async () => {
+        dom = createEditorDom({ initial: defaultSettings(), cards: activities.text });
+        const { get, window, clicks, clock, append } = dom;
+
+        clock.tick(200);
+        expect(clicks).to.have.length(1);
+        const panel = get('.aff-loading');
+
+        expect(window.getComputedStyle(panel).display).to.equal('none');
+        await append(activities.text, { tick: 200 });
+        expect(panel.isConnected).to.be.false;
+        expect(clock.countTimers()).to.equal(0);
+    });
+
+    it('reveals current progress one second into a search even across page requests', async () => {
+        dom = createEditorDom({ initial: defaultSettings(), cards: activities.text.repeat(2) });
+        const { get, window, clicks, clock, append } = dom;
+
+        clock.tick(200);
+        get('.load-more').click();
+        clock.tick(500);
+        await append(activities.text, { tick: 499 });
+        expect(clicks).to.have.length(2);
+        const panel = get('.aff-loading');
+
+        expect(window.getComputedStyle(panel).display).to.equal('none');
+        clock.tick(1);
+        expect(window.getComputedStyle(panel).display).to.equal('flex');
+        expect(panel.textContent).to.include('1 of 2 found');
+        get('.anilist-feed-cancel').click();
+        expect(panel.isConnected).to.be.false;
+    });
+
     it('waits on an empty native scroller and starts only when a Load More button appears', async () => {
         dom = createEditorDom({ initial: defaultSettings(), after: emptyScroller });
         const { get, window, clicks, clock, flush } = dom;
@@ -81,7 +111,7 @@ describe('Loading the current batch', () => {
         expect(scrolls).to.equal(0);
         expect(get('.aff-feed-status').textContent).to.include('Waiting for activities');
         get('.scroller').innerHTML = loadMore;
-        await flush({ tick: 200 });
+        await flush({ tick: 1200 });
         expect(clicks).to.have.length(1);
         expect(get('.aff-feed-status')).to.be.null;
         expect(get('.aff-loading').textContent).to.include('0 of 2 found · total activities');
@@ -128,7 +158,7 @@ describe('Loading the current batch', () => {
         const { get, clock, feed, document, flush } = dom;
         const previous = get('.aff-open');
 
-        clock.tick(200);
+        clock.tick(1200);
         get('.anilist-feed-cancel').focus();
         feed.replaceWith(feed.cloneNode(false));
         await flush();
@@ -223,6 +253,7 @@ describe('Loading the current batch', () => {
         get('.load-more').click();
         await append(activities.text, { tick: 200 });
         expect(clicks).to.have.length(2);
+        clock.tick(1000);
         get('.anilist-feed-cancel').focus();
         clock.tick(15000);
         await flush();

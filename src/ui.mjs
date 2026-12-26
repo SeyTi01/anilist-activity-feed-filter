@@ -1,5 +1,7 @@
 import { showText } from './dom.mjs';
 
+const SEARCH_PROMPT_DELAY_MS = 1000;
+
 function progressText({ visible, target, newOnly }) {
     return `${visible} of ${target} found · ${newOnly ? 'new' : 'total'} activities`;
 }
@@ -112,6 +114,8 @@ function promptActions(container, templates, restoreFocus) {
 }
 
 export function createLoadingPrompt({ document, view }, { onStop, onPause, onOpen, onChange, focusFilters }) {
+    const window = document.defaultView;
+    let revealTimer;
     const { root: panel, title, progress } = view('loading');
     const { root: notice, heading, detail } = view('feed-status');
     const results = promptActions(notice, view('result-actions'), focusFilters);
@@ -134,6 +138,7 @@ export function createLoadingPrompt({ document, view }, { onStop, onPause, onOpe
         const focused = hasFocus();
         const searching = panel.isConnected;
 
+        window.clearTimeout(revealTimer);
         search.clear();
         results.clear();
 
@@ -158,6 +163,15 @@ export function createLoadingPrompt({ document, view }, { onStop, onPause, onOpe
         }
 
         const focused = hasFocus();
+
+        window.clearTimeout(revealTimer);
+        panel.hidden = !panel.isConnected && !onContinue && !focused;
+
+        if (panel.hidden) {
+            revealTimer = window.setTimeout(() => {
+                panel.hidden = false;
+            }, SEARCH_PROMPT_DELAY_MS);
+        }
 
         results.clear();
         search.clear();

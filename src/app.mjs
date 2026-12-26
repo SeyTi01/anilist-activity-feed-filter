@@ -46,7 +46,6 @@ export function initializeApp(window, manager = {}) {
     const ui = createUi(document, feedTemplates, editorTemplates, ruleTemplates, transferTemplates);
     const style = addStyles(document, uiStyles + editorStyles);
     const banner = createBanner(ui, {
-        onOpen: open,
         onDismiss(message) {
             if (message) {
                 feed.focusControls();
@@ -63,10 +62,6 @@ export function initializeApp(window, manager = {}) {
     let disposed = false;
 
     style.setAttribute('data-anilist-filter-editor', '');
-
-    if (initial.status === 'empty' && !initial.previous) {
-        banner.showSetup();
-    }
 
     const feed = watchFeed(window, active, {
         ui,
@@ -177,10 +172,6 @@ export function initializeApp(window, manager = {}) {
         const feedName = currentFeed(window.location.pathname);
 
         warning = notice || (!sameSettings(saved, active) ? 'Saved settings changed. Open Filters and apply the latest settings.' : '');
-
-        if (saved && banner.isSetup()) {
-            banner.dismiss();
-        }
 
         feed.refreshControls();
         editor = openEditor({

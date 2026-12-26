@@ -3,7 +3,7 @@ import { copySettings, hasBlankKeywords, removeBlankKeywords, validateSettings }
 import { SettingsConflictError } from '../storage.mjs';
 import { createTabs, mountDialog, setupNotice } from './dialog.mjs';
 import { EditorDraft } from './draft.mjs';
-import { changesText, defaultsScope, feedLabels, feedScope, preferencesForm } from './preferences.mjs';
+import { feedLabels, feedScope, feedSummary, preferencesForm } from './preferences.mjs';
 import { createPreview } from './preview.mjs';
 import { rulesForm } from './rules.mjs';
 import { draftProblem, problemField, ruleProblem, showProblem } from './validation.mjs';
@@ -64,7 +64,7 @@ export function openEditor({
 
         editor.undoBar.hidden = !undoLabel;
         showText(editor.undoText, undoLabel ?? '');
-        showText(editor.changes, !saveUnavailable && !problem ? changesText(hasSavedSettings ? settings : null, value) : '');
+        showText(editor.changes, !saveUnavailable && !problem ? feedSummary(hasSavedSettings ? settings : null, value, page) : '');
         showProblem(editor, problem, draft);
         previewCards();
     }
@@ -259,10 +259,7 @@ export function openEditor({
         if (name === 'filters') {
             body.append(feedScope(ui, value, editing, feedActions));
         } else if (name === 'defaults') {
-            const { root } = view('defaults-scope');
-
-            root.textContent = defaultsScope(value);
-            body.append(root);
+            body.append(view('defaults-scope').root);
         } else if (name === 'preferences') {
             body.append(preferencesForm(ui, value, feedActions, refresh));
         }
