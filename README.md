@@ -17,6 +17,8 @@ Hide GIFs on Home, skip posts with certain keywords, or show only activities wit
 3. Under **Hide matching**, select **No comments**.
 4. Check the preview and choose **Apply**. If too few activities remain, **Apply & search** looks for more.
 
+![AniList’s Social filter editor with Custom, Hide matching and No comments selected](docs/social-filter.png)
+
 Use **Pause** to see everything again without losing your filters.
 
 ## Bring your settings from 1.x
