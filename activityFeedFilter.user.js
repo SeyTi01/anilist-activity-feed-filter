@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Anilist: Activity-Feed Filter
 // @namespace    https://github.com/SeyTi01/
-// @version      2.0.0
+// @version      2.0.1
 // @description  Control the content displayed in your activity feeds
 // @author       SeyTi01
 // @match        https://anilist.co/*
@@ -90,7 +90,7 @@
         container.replaceChildren(...children);
     }
 
-    function createBanner({ view }, { onOpen, onDismiss }) {
+    function createBanner({ view }, { onDismiss }) {
         const { root: element } = view('banner');
 
         function clear() {
@@ -115,15 +115,6 @@
             };
         }
 
-        function showSetup() {
-            const { fragment, configure, importSettings, later } = view('setup');
-
-            bind(configure, () => onOpen());
-            bind(importSettings, () => onOpen('transfer'));
-            bind(later, () => dismiss(later.title));
-            replaceView(element, fragment);
-        }
-
         function showImport(needsReview, onRecover) {
             const message = view('imported');
 
@@ -138,7 +129,7 @@
             element.querySelector('strong').textContent = message;
         }
 
-        return { element, showSetup, showImport, showError, dismiss, clear, hasAction, isSetup: () => !!element.querySelector('.aff-later') };
+        return { element, showImport, showError, dismiss, clear, hasAction };
     }
 
     const VIDEO = 'video, lite-youtube, span.youtube';
@@ -619,13 +610,17 @@
         return feedList.format(names.map(key => feedLabels[key]));
     }
 
-    function defaultsScope(settings) {
-        const names = feedNames.filter(key => settings.feeds[key].mode === 'default');
-
-        return names.length ? `Changes apply to ${listFeeds(names)}.` : 'No feeds use these rules. Choose Default in Preferences to use them on a feed.';
+    function feedsUsingDefaults(settings) {
+        return listFeeds(feedNames.filter(key => settings.feeds[key].mode === 'default'));
     }
 
-    function changesText(saved, draft) {
+    function feedSummary(saved, draft, page) {
+        if (page === 'defaults') {
+            const feeds = feedsUsingDefaults(draft);
+
+            return feeds ? `Feeds using defaults · ${feeds}` : 'No feeds use these defaults.';
+        }
+
         const names = feedNames.filter(key => !saved
             ? draft.feeds[key].mode !== 'disabled' || draft.feeds[key].custom
             : !sameSettings(saved.feeds[key], draft.feeds[key]) || feedSettingsChanged(saved, draft, key));
@@ -686,7 +681,7 @@
                 shared.remove();
             } else {
                 description.textContent = custom;
-                scope.textContent = defaultsScope(draft);
+                scope.textContent = `Changes apply to ${feedsUsingDefaults(draft)}.`;
                 edit.onclick = actions.editDefaults;
             }
         }
@@ -1943,7 +1938,7 @@
 
             editor.undoBar.hidden = !undoLabel;
             showText(editor.undoText, undoLabel ?? '');
-            showText(editor.changes, !saveUnavailable && !problem ? changesText(hasSavedSettings ? settings : null, value) : '');
+            showText(editor.changes, !saveUnavailable && !problem ? feedSummary(hasSavedSettings ? settings : null, value, page) : '');
             showProblem(editor, problem, draft);
             previewCards();
         }
@@ -2138,10 +2133,7 @@
             if (name === 'filters') {
                 body.append(feedScope(ui, value, editing, feedActions));
             } else if (name === 'defaults') {
-                const { root } = view('defaults-scope');
-
-                root.textContent = defaultsScope(value);
-                body.append(root);
+                body.append(view('defaults-scope').root);
             } else if (name === 'preferences') {
                 body.append(preferencesForm(ui, value, feedActions, refresh));
             }
@@ -3154,7 +3146,7 @@
         </template>
 
         <template id="defaults-scope">
-            <div class="aff-scope"></div>
+            <div class="aff-scope">These rules apply to all feeds set to Default in Preferences.</div>
         </template>
 
         <template id="feed-controls">
@@ -4541,13 +4533,6 @@
             <span class="aff-ui aff-banner" role="status"></span>
         </template>
 
-        <template id="setup">
-            <strong>Set up activity filters</strong>
-            <button type="button" class="aff-configure" data-ref="configure">Configure</button>
-            <button type="button" class="aff-import" data-ref="importSettings">Import 1.x settings</button>
-            <button type="button" class="aff-later" data-ref="later" title="Use Filters to reopen setup. This reminder returns on reload until you save settings.">Later</button>
-        </template>
-
         <template id="imported">
             <strong>Settings imported</strong>
             <button type="button" data-ref="recover"></button>
@@ -4818,7 +4803,7 @@
         }
 
         .aff-feed-status,
-        .aff-loading {
+        .aff-loading:not([hidden]) {
             display: flex;
             flex-wrap: wrap;
             align-items: center;
@@ -4928,6 +4913,8 @@
             }
         }
     `;
+
+    const SEARCH_PROMPT_DELAY_MS = 1000;
 
     function progressText({ visible, target, newOnly }) {
         return `${visible} of ${target} found · ${newOnly ? 'new' : 'total'} activities`;
@@ -5041,6 +5028,8 @@
     }
 
     function createLoadingPrompt({ document, view }, { onStop, onPause, onOpen, onChange, focusFilters }) {
+        const window = document.defaultView;
+        let revealTimer;
         const { root: panel, title, progress } = view('loading');
         const { root: notice, heading, detail } = view('feed-status');
         const results = promptActions(notice, view('result-actions'), focusFilters);
@@ -5063,6 +5052,7 @@
             const focused = hasFocus();
             const searching = panel.isConnected;
 
+            window.clearTimeout(revealTimer);
             search.clear();
             results.clear();
 
@@ -5087,6 +5077,15 @@
             }
 
             const focused = hasFocus();
+
+            window.clearTimeout(revealTimer);
+            panel.hidden = !panel.isConnected && !onContinue && !focused;
+
+            if (panel.hidden) {
+                revealTimer = window.setTimeout(() => {
+                    panel.hidden = false;
+                }, SEARCH_PROMPT_DELAY_MS);
+            }
 
             results.clear();
             search.clear();
@@ -5622,8 +5621,7 @@
             color: var(--aff-link);
         }
 
-        .aff-active .aff-state,
-        .aff-banner .aff-configure {
+        .aff-active .aff-state {
             background: var(--aff-selected);
             color: var(--aff-link);
         }
@@ -5679,7 +5677,6 @@
         const ui = createUi(document, feedTemplates, editorTemplates, ruleTemplates, transferTemplates);
         const style = addStyles(document, uiStyles + editorStyles);
         const banner = createBanner(ui, {
-            onOpen: open,
             onDismiss(message) {
                 if (message) {
                     feed.focusControls();
@@ -5696,10 +5693,6 @@
         let disposed = false;
 
         style.setAttribute('data-anilist-filter-editor', '');
-
-        if (initial.status === 'empty' && !initial.previous) {
-            banner.showSetup();
-        }
 
         const feed = watchFeed(window, active, {
             ui,
@@ -5810,10 +5803,6 @@
             const feedName = currentFeed(window.location.pathname);
 
             warning = notice || (!sameSettings(saved, active) ? 'Saved settings changed. Open Filters and apply the latest settings.' : '');
-
-            if (saved && banner.isSetup()) {
-                banner.dismiss();
-            }
 
             feed.refreshControls();
             editor = openEditor({
