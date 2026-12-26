@@ -1,0 +1,191 @@
+import { createFilterControls } from '../src/controls.mjs';
+import { createUi } from '../src/dom.mjs';
+import { openEditor } from '../src/editor/editor.mjs';
+import { showReview } from '../src/editor/review.mjs';
+import { ruleSummary } from '../src/editor/ruleDescriptions.mjs';
+import { createRuleFilter } from '../src/filter.mjs';
+import { defaultSettings, effectiveRules, feedSettingsChanged } from '../src/settings.mjs';
+import { createLoadingPrompt } from '../src/ui.mjs';
+import { createActivityCards } from '../tests/fixtures/cards.mjs';
+
+async function loadTemplate(path) {
+    const response = await fetch(new URL(path, import.meta.url));
+
+    if (!response.ok) {
+        throw new Error(`Could not load ${path}`);
+    }
+
+    return response.text();
+}
+
+const templates = await Promise.all([
+    loadTemplate('../src/feed.html'),
+    loadTemplate('../src/editor/editor.html'),
+    loadTemplate('../src/editor/rules.html'),
+    loadTemplate('../src/editor/transfer.html'),
+    loadTemplate('../tests/fixtures/cards.html'),
+    loadTemplate('./demo.html'),
+]);
+
+const ui = createUi(document, ...templates);
+const samples = sampleCards();
+const route = document.querySelector('#demo-feed');
+const feed = document.querySelector('.activity-feed');
+const prompt = document.querySelector('#demo-prompt');
+const empty = document.querySelector('#demo-empty');
+const dark = document.querySelector('#demo-dark');
+const loading = createLoadingPrompt(ui, {
+    focusFilters: () => controls.focus(),
+    onStop: stopSearch,
+    onChange: () => editor?.refresh(),
+});
+
+const controls = createFilterControls(ui, {
+    onOpen: open,
+    onPause() {
+        paused = !paused;
+        stopSearch();
+        update();
+    },
+});
+
+let applied = defaultSettings();
+let paused = false;
+let editor;
+
+function stopSearch() {
+    prompt.value = 'none';
+    loading.hide();
+}
+
+function getCards() {
+    return feed.querySelectorAll('.activity-entry');
+}
+
+function sampleCards() {
+    const { listActivity, textActivity } = createActivityCards(ui);
+    const { still, gif } = ui.view('sample-images');
+    const youtube = ui.view('activity-youtube').root;
+    const cards = [
+        listActivity('Cowboy Bebop', { name: 'Kira', replies: 0, likes: 3 }),
+        textActivity('That opening theme is unforgettable.', { name: 'Ren', replies: 4, likes: 6 }),
+        textActivity(['A favorite frame from episode 1.', still], { name: 'Mika', replies: 2, likes: 0 }),
+        listActivity('Cowboy Bebop', { name: 'Ari', manga: true, replies: 0, likes: 0 }),
+        textActivity([youtube, 'Opening theme live'], { name: 'Sam', replies: 2 }),
+        textActivity(['A GIF from the opening.', gif], { name: 'Yuki', replies: 0 }),
+    ];
+
+    cards.forEach((card, index) => {
+        card.querySelector('.time').textContent = `${index * 5 + 2} minutes ago`;
+    });
+
+    return cards;
+}
+
+function drawCards() {
+    const cards = empty.checked ? ['No activities yet.'] : samples;
+
+    feed.replaceChildren(...cards);
+    update();
+}
+
+function update() {
+    const rules = effectiveRules(applied, route.value);
+    const hide = createRuleFilter(paused ? null : rules);
+    const cards = [...getCards()];
+
+    controls.update({ rules, paused });
+    document.querySelector('#demo-count').textContent = cards.length
+        ? `${cards.filter(card => !hide(card)).length} of ${cards.length} would be visible`
+        : 'No activities loaded';
+
+    document.querySelector('#demo-summary').textContent = paused ? 'Paused until you resume or switch feeds.' : ruleSummary(rules);
+}
+
+function sampleTransfer(options) {
+    const { container, draft, beginReview, review } = options;
+    const { root, show, output } = ui.view('sample-export');
+
+    if (review) {
+        showReview(options, applied);
+    } else {
+        const { fragment, start } = ui.view('sample-import');
+
+        start.onclick = () => {
+            const sample = defaultSettings();
+
+            sample.shared.groups = [['images', 'unliked'], ['containsStrings']];
+            sample.shared.keywords = [['opening theme']];
+            sample.shared.caseSensitive = true;
+            sample.targetLoadCount = 4;
+            sample.feeds.profile.mode = 'default';
+            beginReview(sample, { label: 'sample import', warnings: [] });
+        };
+
+        container.append(fragment);
+    }
+
+    show.onclick = () => {
+        output.value = JSON.stringify(draft, null, 2);
+        output.hidden = false;
+        output.focus();
+    };
+
+    container.append(root);
+}
+
+function open() {
+    editor = openEditor({
+        ui,
+        settings: applied,
+        feedName: route.value,
+        feed: {
+            cards: getCards,
+            canLoadMore: () => true,
+            isPaused: () => paused,
+            isSearching: loading.isSearching,
+            focusControls: controls.focus,
+            stopSearch,
+        },
+        onClose() {
+            editor = null;
+        },
+        onApply(value) {
+            paused = paused && !feedSettingsChanged(applied, value, route.value);
+            applied = value;
+            update();
+            updatePrompt();
+        },
+        renderTransfer: sampleTransfer,
+    });
+}
+
+function updatePrompt() {
+    if (prompt.value === 'none') {
+        loading.hide();
+
+        return;
+    }
+
+    const resume = () => {
+        prompt.value = 'cancel';
+        updatePrompt();
+    };
+
+    loading.show({ visible: 0, target: applied.targetLoadCount, newOnly: true }, prompt.value === 'limit' ? resume : null);
+}
+
+document.querySelector('.section-header').append(controls.element);
+document.querySelector('#demo-menu').onclick = open;
+
+route.onchange = () => {
+    paused = false;
+    update();
+};
+
+dark.onchange = () => document.body.classList.toggle('site-theme-dark', dark.checked);
+empty.onchange = drawCards;
+prompt.onchange = updatePrompt;
+
+drawCards();
+updatePrompt();

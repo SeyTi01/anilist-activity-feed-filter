@@ -1,0 +1,62 @@
+<template id="filters-icon">
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <path d="M3 7H8M13 7H21M3 17H11M16 17H21M13 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M16 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"></path>
+    </svg>
+</template>
+
+<template id="filter-controls">
+    <span class="aff-ui aff-controls">
+        <button type="button" class="aff-open" aria-haspopup="dialog" data-ref="open">Filters<span class="aff-state" data-ref="state"></span></button>
+        <button type="button" class="aff-pause" data-ref="pause">Pause</button>
+        <span class="aff-announcement" data-ref="announcement" role="status"></span>
+    </span>
+</template>
+
+<template id="banner">
+    <span class="aff-ui aff-banner" role="status"></span>
+</template>
+
+<template id="setup">
+    <strong>Set up activity filters</strong>
+    <button type="button" class="aff-configure" data-ref="configure">Configure</button>
+    <button type="button" class="aff-import" data-ref="importSettings">Import 1.x settings</button>
+    <button type="button" class="aff-later" data-ref="later" title="Use Filters to reopen setup. This reminder returns on reload until you save settings.">Later</button>
+</template>
+
+<template id="imported">
+    <strong>Settings imported</strong>
+    <button type="button" data-ref="recover"></button>
+    <button type="button" data-ref="dismiss">Dismiss</button>
+</template>
+
+<template id="loading">
+    <div class="aff-ui aff-loading">
+        <div role="status">
+            <strong data-ref="title"></strong>
+            <span data-ref="progress"></span>
+        </div>
+    </div>
+</template>
+
+<template id="feed-status">
+    <div class="aff-ui aff-feed-status">
+        <div role="status">
+            <strong data-ref="heading"></strong>
+            <span data-ref="detail"></span>
+        </div>
+    </div>
+</template>
+
+<template id="search-actions">
+    <button type="button" class="anilist-feed-cancel" data-ref="stop">Stop search</button>
+    <button type="button" data-ref="more">Continue loading</button>
+    <button type="button" class="aff-dismiss-search" data-ref="dismiss">Dismiss</button>
+    <button type="button" class="aff-scroll" data-ref="scroll">Scroll down to continue</button>
+</template>
+
+<template id="result-actions">
+    <button type="button" class="aff-retry" data-ref="retry">Retry</button>
+    <button type="button" class="aff-pause-filters" data-ref="pause">Pause</button>
+    <button type="button" class="aff-edit-filters" data-ref="edit">Edit filters</button>
+</template>

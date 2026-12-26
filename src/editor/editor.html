@@ -1,0 +1,134 @@
+<template id="editor">
+    <dialog class="aff-ui aff-dialog" aria-labelledby="aff-title">
+        <header data-ref="header">
+            <div class="aff-title">
+                <h2 id="aff-title">Activity filters</h2>
+                <div class="aff-hint" data-ref="subtitle"></div>
+            </div>
+            <button type="button" class="aff-stop-search" data-ref="stop">Stop search</button>
+            <button type="button" class="aff-remove" data-ref="close" title="Close filters" aria-label="Close filters">×</button>
+        </header>
+        <div class="aff-tabs" role="tablist" aria-label="Settings" data-ref="tabs">
+            <button type="button" role="tab" data-page="filters" aria-controls="aff-panel">Feed</button>
+            <button type="button" role="tab" data-page="defaults" aria-controls="aff-panel">Defaults</button>
+            <button type="button" role="tab" data-page="preferences" aria-controls="aff-panel">Preferences</button>
+            <button type="button" role="tab" data-page="transfer" aria-controls="aff-panel">Import &amp; export</button>
+        </div>
+        <div class="aff-reviewing" data-ref="reviewing">
+            <strong data-ref="reviewText"></strong>
+            <button type="button" class="aff-link" data-ref="back">Back to review</button>
+        </div>
+        <div class="aff-notice" data-ref="banner">
+            <span data-ref="noticeText"></span>
+            <button type="button" class="aff-link aff-restore" data-ref="restore">Review recovery copy</button>
+            <button type="button" class="aff-link aff-remove-blank-keywords" data-ref="removeBlanks">Remove blank keywords</button>
+            <button type="button" class="aff-link aff-dismiss" data-ref="dismiss">Dismiss</button>
+        </div>
+        <div class="aff-workspace" data-ref="workspace">
+            <div class="aff-body" id="aff-panel" role="tabpanel" data-ref="body"></div>
+        </div>
+        <footer>
+            <div role="alert" class="aff-conflict" data-ref="conflict"></div>
+            <div role="alert" class="aff-error" data-ref="error"></div>
+            <div class="aff-preview" data-ref="preview">
+                <strong class="aff-count" role="status" data-ref="count"></strong>
+                <span class="aff-summary" id="aff-summary" data-ref="summary"></span>
+                <button type="button" class="aff-link aff-go-field" data-ref="fix">Go to field</button>
+            </div>
+            <span class="aff-changes" data-ref="changes"></span>
+            <div class="aff-undo-bar" data-ref="undoBar">
+                <span role="status" data-ref="undoText"></span>
+                <button type="button" class="aff-link aff-undo-draft" data-ref="undo">Undo</button>
+            </div>
+            <div class="aff-actions">
+                <button type="button" class="aff-cancel" data-ref="cancel">Discard changes</button>
+                <button type="button" class="aff-primary" data-ref="apply">Apply</button>
+            </div>
+        </footer>
+    </dialog>
+</template>
+
+<template id="reset">
+    <div class="aff-reset-row">
+        <button type="button" class="aff-link aff-reset" data-ref="reset" aria-describedby="aff-reset-scope">Reset filters</button>
+        <span class="aff-hint" id="aff-reset-scope" data-ref="scope"></span>
+    </div>
+</template>
+
+<template id="breakdown">
+    <details class="aff-breakdown" hidden>
+        <summary data-ref="heading">Matches by rule</summary>
+        <div class="aff-results" data-ref="results">
+            <ol class="aff-rule-counts" data-ref="counts"></ol>
+            <div class="aff-hint" data-ref="total"></div>
+            <details class="aff-reasons" data-ref="reasons">
+                <summary data-ref="why">Why this matched</summary>
+                <ul class="aff-hits" data-ref="list"></ul>
+                <div class="aff-hit-controls" data-ref="controls">
+                    <button type="button" class="aff-link" data-ref="previous" title="Previous matches" aria-label="Previous matches">Previous</button>
+                    <span role="status" data-ref="range"></span>
+                    <button type="button" class="aff-link" data-ref="next" title="Next matches" aria-label="Next matches">Next</button>
+                </div>
+            </details>
+        </div>
+    </details>
+</template>
+
+<template id="feed-scope">
+    <div class="aff-scope">
+        <span data-ref="description"></span>
+        <div class="aff-shared" data-ref="shared">
+            <h3>Shared defaults</h3>
+            <div data-ref="scope"></div>
+            <button type="button" class="aff-link aff-edit-defaults" data-ref="edit">Edit defaults</button>
+        </div>
+    </div>
+</template>
+
+<template id="preferences">
+    <section data-ref="feeds">
+        <h3>Feed preferences</h3>
+        <p>Edit shared rules in Defaults. Custom reopens a feed’s own rules or starts with a copy. Disabled stops filtering and automatic loading.</p>
+    </section>
+    <section>
+        <label class="aff-row">Minimum visible activities<input type="number" min="1" step="1" data-ref="target"></label>
+        <p>Applies to all enabled feeds. The first page counts all visible activities. Load More counts only new ones.</p>
+    </section>
+</template>
+
+<template id="feed-row">
+    <div class="aff-feed-row">
+        <span data-ref="name"></span>
+        <div class="aff-feed-actions" data-ref="tools">
+            <button type="button" class="aff-link aff-edit-feed" data-ref="edit">Edit</button>
+        </div>
+    </div>
+</template>
+
+<template id="reload">
+    <button type="button" class="aff-link aff-reload">Discard draft &amp; reload</button>
+</template>
+
+<template id="warning">
+    <p class="aff-warning"></p>
+</template>
+
+<template id="defaults-scope">
+    <div class="aff-scope"></div>
+</template>
+
+<template id="feed-controls">
+    <select class="aff-feed-mode" data-ref="control"></select>
+    <button type="button" class="aff-link aff-copy-defaults" data-ref="copy">Copy defaults</button>
+</template>
+
+<template id="match-count">
+    <li><span data-ref="label"></span> <strong data-ref="count"></strong></li>
+</template>
+
+<template id="match-example">
+    <li>
+        <strong data-ref="title"><bdi data-ref="snippet"></bdi></strong>
+        <div class="aff-hint" data-ref="labels"></div>
+    </li>
+</template>

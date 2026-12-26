@@ -1,74 +1,32 @@
-# Anilist: Activity-Feed Filter
+# AniList Activity-Feed Filter
 
-Control the content displayed in your activity feeds.
+Hide GIFs on Home, skip posts with certain keywords, or show only activities with comments. In 2.0, you can set up filters directly on AniList and preview what stays visible before you save.
 
-## Features
+> **Edited your filters in 1.x?** An update can overwrite your changes. Before updating, open the script in your userscript manager and copy all the code into a text file. Keep it to [import your settings](#bring-your-settings-from-1x).
 
-- Filter and selectively include or exclude activities based on strings, images, videos, text, comments, or likes.
-- Configure the script to run in specific locations such as home feeds, user profile feeds, or social feeds.
-- Automatic loading of additional activities until a predefined minimum is achieved.
+## Install
 
-## Installation
+1. Install a userscript manager such as Violentmonkey or Tampermonkey.
+2. Open [AniList Activity-Feed Filter on Greasy Fork](https://greasyfork.org/en/scripts/475234-anilist-activity-feed-filter) and choose **Install this script**. If the listing still shows 1.x, follow the [preview installation steps](docs/development.md#download-a-branch-build) instead.
+3. Confirm the installation in your manager and reload [AniList](https://anilist.co/).
 
-1. Install a user script manager extension for your browser (e.g., Violentmonkey, Tampermonkey).
+## Show only activities with comments
 
-2. Click [here](https://github.com/SeyTi01/anilist-hide-uncommented-activity/raw/1.8.1/src/activityFeedFilter.user.js) to open the raw userscript file.
+1. Open the **Social** tab on an anime or manga page and choose **Configure**. If you've already set up filters, open **Filters** beside the feed heading.
+2. Choose **Custom** to filter anime and manga Social feeds without changing Home or profiles.
+3. Under **Hide matching**, select **No comments**.
+4. Check the preview and choose **Apply**. If too few activities remain, **Apply & search** looks for more.
 
-3. The userscript manager extension should detect the script and prompt you to install it. Follow the instructions to install the script.
+![AniList’s Social filter editor with Custom, Hide matching and No comments selected](docs/social-filter.png)
 
-## Configuration
+Use **Pause** to see everything again without losing your filters.
 
-Customize the script's behavior by editing the `config` object at the top of the script file. Below are the configuration options with their valid values:
+## Bring your settings from 1.x
 
-- `remove`:
-  - `images` (Default: `false`): Set to `true` to remove activities containing images. Set to `false` to keep them.
-  - `videos` (Default: `false`): Set to `true` to remove activities containing videos. Set to `false` to keep them.
-  - `text` (Default: `false`): Set to `true` to remove activities containing only text. Set to `false` to keep them.
-  - `uncommented` (Default: `false`): Set to `true` to remove activities that have no comments. Set to `false` to keep them.
-  - `unliked` (Default: `false`): Set to `true` to remove activities that have no likes. Set to `false` to keep them.
-  - `containsStrings` (Default: `[]`): Remove activities containing user-defined strings. For example, `['plans to watch', 'show-name']`. Leave it as an empty array `[]` if you don't want to use this feature.
+After updating to 2.0, choose **Import 1.x settings** on AniList. Select your saved script (versions 1.8–1.8.6), review your filters, then choose **Apply to all feeds**.
 
-- `options`:
-  - `targetLoadCount` (Default: `2`): Set a positive integer representing the minimum number of activities to display per click on the "Load More" button.
-  - `caseSensitive` (Default: `false`): Set to `true` for case-sensitive string removal. Set to `false` for case-insensitive removal.
-  - `reverseConditions` (Default: `false`): Set to `true` to only keep posts that would be removed by the conditions.
-  - `linkedConditions` (Default: `[]`): Groups of conditions to be checked together. Linked conditions are always considered 'true'.
+If the update already replaced your edits, check your manager's backups or another browser or device. A fresh download only includes the default settings.
 
-- `runOn`:
-  - `home` (Default: `true`): Set to `true` to run the script on the home feed. Set to `false` to exclude the home feed from processing.
-  - `social` (Default: `true`): Set to `true` to run the script on social feeds. Set to `false` to exclude social feeds from processing.
-  - `profile` (Default: `false`): Set to `false` to run the script on user profile feeds. Set to `false` to exclude profile feeds from processing.
+For future backups, go to **Filters → Import & export → Download saved backup**.
 
-## Additional information
-
-Both `containsStrings` and `linkedConditions` support regular arrays `[]` as well as two-dimensional arrays `[[]]`.
-When utilizing two-dimensional arrays, conditions/strings within the inner arrays are evaluated together:
-
-- `['A', 'B']` removes entries containing either 'A' or 'B'.
-- `[['A', 'B']]` removes entries containing both 'A' and 'B'.
-- `[['A', 'B'], ['C', 'D']]` removes entries containing either both 'A' and 'B' or both 'C' and 'D'.
-
-## Example usages
-
-- `options.linkedConditions: [['images', 'customStrings'], ['uncommented', 'unliked']]`: 
-  - Remove activities containing either both images and specific strings, or neither comments nor likes.
-- `options.reverseConditions = true`, `remove.images = true`: 
-  - Remove all activities except those containing images.
-
-## Editing the config object
-
-Editing User Script Files in Violentmonkey
-
-1. Open the Violentmonkey extension in your browser.
-2. Click on the dashboard button.
-3. Click on the Edit (`</>`) button below the script.
-4. Make the necessary changes to the script.
-5. Click on the Save button to save the changes.
-
-## Author
-
-- [SeyTi01](https://github.com/SeyTi01)
-
-## License
-
-This project is licensed under the [MIT License](https://github.com/SeyTi01/anilist-activity-feed-filter/raw/1.8.1/LICENSE).
+[Changelog](changelog.md) · [Development](docs/development.md) · [MIT License](LICENSE) · [SeyTi01](https://github.com/SeyTi01)

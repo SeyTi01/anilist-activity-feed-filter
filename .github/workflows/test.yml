@@ -1,0 +1,61 @@
+name: Test userscript
+
+on:
+  pull_request:
+  push:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - name: Upload bundled userscript
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          name: activityFeedFilter
+          path: out/activityFeedFilter.user.js
+          if-no-files-found: error
+
+  greasyfork:
+    needs: test
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      vars.GREASY_FORK_SYNC == 'enabled'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: greasyfork
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: activityFeedFilter
+          path: out
+      - name: Refresh branch tips before checking the production version
+        run: git fetch --no-tags --depth=1 --prune origin '+refs/heads/*:refs/remotes/origin/*'
+      - name: Prepare the tested production bundle
+        id: prepare
+        run: node scripts/prepareGreasyFork.mjs
+      - name: Update the Greasy Fork source
+        if: steps.prepare.outputs.commit != ''
+        env:
+          COMMIT: ${{ steps.prepare.outputs.commit }}
+        run: git push origin "$COMMIT:refs/heads/greasyfork"

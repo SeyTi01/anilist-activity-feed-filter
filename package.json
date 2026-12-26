@@ -1,16 +1,25 @@
 {
-  "name": "anilist-hide-uncommented-activity",
-  "version": "1.0.0",
-  "dependencies": {
-    "chai-spies": "^1.0.0",
-    "jsdom": "^22.1.0",
-    "lodash.merge": "^4.6.2",
-    "puppeteer": "^21.3.8"
+  "name": "anilist-activity-feed-filter",
+  "version": "2.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.15.0"
+  },
+  "scripts": {
+    "build": "rollup -c",
+    "pretest": "npm run build",
+    "test": "mocha",
+    "prelint": "npm run build",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix --ignore-pattern out/ && npm run lint"
   },
   "devDependencies": {
-    "chai": "^4.3.10",
-    "mocha": "^10.2.0",
-    "nyc": "^15.1.0",
-    "sinon": "^16.1.0"
+    "@sinonjs/fake-timers": "^13.0.5",
+    "@stylistic/eslint-plugin": "^6.1.0",
+    "chai": "^5.2.1",
+    "eslint": "^10.17.0",
+    "jsdom": "^26.1.0",
+    "mocha": "^11.7.1",
+    "rollup": "^4.71.1"
   }
 }
