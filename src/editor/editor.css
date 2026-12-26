@@ -388,7 +388,7 @@ html:has(.aff-dialog[open]) {
 }
 
 .aff-dialog :is(select, input[type="number"], textarea) {
-    padding: 7px 9px;
+    padding-inline: 9px;
     min-width: 0;
     max-width: 100%;
     border: 1px solid rgb(var(--color-gray-500, 173, 192, 210));
@@ -396,7 +396,13 @@ html:has(.aff-dialog[open]) {
     color: var(--aff-ink);
 }
 
+.aff-dialog :is(input[type="number"], textarea) {
+    padding-block: 7px;
+}
+
 .aff-dialog select {
+    /* WebKit clips the selected text with vertical padding at this height. */
+    padding-block: 0;
     cursor: pointer;
 }
 

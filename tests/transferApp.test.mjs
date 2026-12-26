@@ -1,7 +1,7 @@
 import { expect } from 'chai';
 import { resolveObjectURL } from 'node:buffer';
 import { defaultSettings, exportPreferences, setFeedMode } from '../src/index.mjs';
-import { activities, createEditorDom, createManager, feedHeading, settings } from './fixtures/index.mjs';
+import { activities, createEditorDom, createManager, feedHeading, settings, withPasteFrame } from './fixtures/index.mjs';
 
 async function chooseFile({ window, get, flush }, source, name = 'settings.txt', selector = '.aff-file') {
     const prototype = window.HTMLInputElement.prototype;
@@ -110,6 +110,26 @@ describe('Setup, import review and recovery', () => {
         expect(manager.values.size).to.equal(0);
     });
 
+    it('keeps the paste outline until focus leaves the frame', () => {
+        dom = createEditorDom();
+        dom.get('.aff-import').click();
+        withPasteFrame(dom, (child, input) => {
+            const outline = () => child.getComputedStyle(input).outline;
+
+            input.blur();
+            const inactive = outline();
+
+            child.document.hasFocus = () => true;
+            child.document.dispatchEvent(new child.FocusEvent('focus'));
+            expect(outline()).not.to.equal(inactive);
+            input.dispatchEvent(new child.FocusEvent('blur'));
+            expect(outline()).not.to.equal(inactive);
+            child.document.hasFocus = () => false;
+            child.document.dispatchEvent(new child.FocusEvent('blur'));
+            expect(outline()).to.equal(inactive);
+        });
+    });
+
     it('keeps Choose file available during private paste and cancels the frame timeout on replacement', async () => {
         dom = createEditorDom();
         const { get, window, clock, manager } = dom;
@@ -196,7 +216,13 @@ describe('Setup, import review and recovery', () => {
         expect(get('.aff-body .aff-error').textContent).to.include('Line 1').and.not.to.include('privateExpression');
         expect(get('.aff-actions .aff-primary').disabled).to.be.true;
         expect(get('.aff-reviewing').hidden).to.be.true;
-        await chooseFile(dom, JSON.stringify(input));
+        const retry = Promise.withResolvers();
+
+        await chooseFile(dom, retry.promise);
+        expect(get('.aff-body .aff-error').textContent).to.include('Line 1');
+        retry.resolve(JSON.stringify(input));
+        await dom.flush();
+        expect(get('.aff-body .aff-error').textContent).to.be.empty;
         expect(get('.aff-source').textContent).to.include('GIFs');
         expect(get('.aff-actions .aff-primary').disabled).to.be.true;
         get('.aff-include').click();
