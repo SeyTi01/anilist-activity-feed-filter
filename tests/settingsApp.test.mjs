@@ -129,7 +129,7 @@ describe('Applying manager preferences', () => {
         expect(dom.document.activeElement).to.equal(get('#aff-tab-defaults'));
         expect(get('#aff-tab-defaults').getAttribute('aria-selected')).to.equal('true');
         expect(get('.aff-feed-mode')).to.be.null;
-        expect(get('.aff-scope').textContent).to.include('No feeds');
+        expect(get('.aff-changes').textContent).to.equal('No feeds use these defaults.');
         editor.check('No comments');
         editor.selectTab('filters');
         expect(get('.aff-feed-mode').value).to.equal('disabled');
