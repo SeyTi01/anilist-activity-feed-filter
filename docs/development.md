@@ -34,6 +34,6 @@ See the [draft 2.0 release instructions](release-2.0.md). [Automatic Greasy Fork
 1. Back up any 1.x edits before switching builds.
 2. Download the [preview ZIP (`dev`)](https://nightly.link/SeyTi01/anilist-activity-feed-filter/workflows/test/dev/activityFeedFilter.zip).
 3. Extract `activityFeedFilter.user.js` and import it into your userscript manager. Keep only one copy enabled.
-4. Reload AniList and choose **Configure** or **Import 1.x settings**.
+4. Reload AniList and open **Filters** beside the feed heading. To bring over 1.x settings, select **Import & export**.
 
 The [production ZIP (`main`)](https://nightly.link/SeyTi01/anilist-activity-feed-filter/workflows/test/main/activityFeedFilter.zip) becomes available after the first successful push with this workflow on `main`. Both downloads use the `activityFeedFilter` artifact from [GitHub Actions](https://github.com/SeyTi01/anilist-activity-feed-filter/actions/workflows/test.yml). The workflow uploads it after lint and tests pass on a branch push.

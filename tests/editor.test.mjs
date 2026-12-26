@@ -137,12 +137,12 @@ describe('In-feed filter editor', () => {
         const wrapper = document.createElement('section');
 
         document.body.prepend(wrapper);
-        wrapper.append(get('.aff-banner'), get('.aff-controls'), feed);
+        wrapper.append(get('.aff-controls'), feed);
         await flush();
         wrapper.replaceWith(wrapper.cloneNode(true));
         await flush();
         expect(all('.aff-controls')).to.have.length(1);
-        expect(all('.aff-banner')).to.have.length(1);
+        expect(get('.aff-banner')).to.be.null;
         get('.aff-open').click();
         expect(get('dialog')).to.exist;
     });
@@ -450,17 +450,13 @@ describe('In-feed filter editor', () => {
         expect(get('.anilist-feed-cancel')).to.be.null;
     });
 
-    it('keeps setup announcements and restored focus on the active feed when other controls remain on the page', async () => {
+    it('restores focus to the replacement feed when other controls remain on the page', async () => {
         dom = createEditorDom({ cards: feedHeading + activities.text });
         const { document, feed, get, flush } = dom;
         const other = get('.aff-controls').cloneNode(true);
         const open = feed.querySelector('.aff-open');
 
         document.body.prepend(other);
-        get('.aff-later').click();
-        expect(document.activeElement).to.equal(open);
-        expect(other.querySelector('.aff-announcement').textContent).to.be.empty;
-        expect(feed.querySelector('.aff-announcement').textContent).to.include('Filters');
         open.click();
         const replacement = feed.cloneNode(true);
 
