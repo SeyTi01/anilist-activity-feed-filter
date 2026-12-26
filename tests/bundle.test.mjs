@@ -1,4 +1,5 @@
 import { expect } from 'chai';
+import { JSDOM } from 'jsdom';
 import fs from 'node:fs';
 import path from 'node:path';
 import pkg from '../package.json' with { type: 'json' };
@@ -50,6 +51,10 @@ describe('Bundled userscript', () => {
         ]);
 
         expect(script).not.to.match(/require\(|module\.exports|^\s*(import|export)\s/m);
+    });
+
+    it('keeps the paste script and its policy inert when an installer parses the userscript as HTML', () => {
+        expect(JSDOM.fragment(script).querySelectorAll('script, meta[http-equiv]').length).to.equal(0);
     });
 
     it('leaves the feed untouched and the editor reachable when no grants are present', async () => {

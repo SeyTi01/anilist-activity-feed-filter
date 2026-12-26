@@ -1,8 +1,8 @@
 import { expect } from 'chai';
 import { JSDOM } from 'jsdom';
 
-export function pasteBackup({ document, window, get }, text) {
-    // jsdom has no srcdoc browsing context. Run the bundled frame in its own document.
+export function withPasteFrame({ document, window, get }, check) {
+    // jsdom has no srcdoc browsing context. Run the frame in its own document.
     const createElement = document.createElement.bind(document);
     const frame = createElement('iframe');
 
@@ -32,13 +32,19 @@ export function pasteBackup({ document, window, get }, text) {
         Object.defineProperty(frame, 'contentWindow', { value: { postMessage } });
         frame.onload();
         expect(input.disabled).to.be.false;
+        check(child, input);
+    } finally {
+        child.close();
+    }
+}
+
+export function pasteBackup(dom, text) {
+    withPasteFrame(dom, (child, input) => {
         const paste = new child.Event('paste', { bubbles: true, cancelable: true });
 
         paste.clipboardData = { getData: type => type === 'text/plain' ? text : '' };
         input.dispatchEvent(paste);
         expect(paste.defaultPrevented).to.be.true;
         expect(input.value).to.be.empty;
-    } finally {
-        child.close();
-    }
+    });
 }

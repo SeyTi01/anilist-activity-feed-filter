@@ -44,7 +44,6 @@ export function renderTransfer(options, saved) {
         }
 
         replaceView(target);
-        error.textContent = '';
         tools.hidden = false;
         paste.disabled = false;
         file.disabled = false;
@@ -96,7 +95,9 @@ export function renderTransfer(options, saved) {
             return;
         }
 
+        // Keep the previous error in place during a retry so the dialog only resizes once.
         clearInput();
+        error.textContent = '';
 
         if (result.withGifs) {
             chooseImages(result);
@@ -142,6 +143,7 @@ export function renderTransfer(options, saved) {
 
     function pasteText() {
         clearInput();
+        error.textContent = '';
         const host = view('paste-host').root;
 
         target.append(host);

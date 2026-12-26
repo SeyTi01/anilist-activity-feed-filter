@@ -117,7 +117,7 @@ describe('Activity content in the preview and applied filters', () => {
         }
     });
 
-    it('updates both the preview and applied GIF rule when a responsive image loads a different source', async () => {
+    it('updates the preview and applied GIF rule when a responsive source loads or fails', async () => {
         const initial = convertLegacy(settings({ remove: { gifs: true } }), '1.8.5').settings;
 
         dom = createEditorDom({ initial, cards: textActivity('<img src="/still.png" srcset="/dance.gif 1x">'), after: '' });
@@ -128,11 +128,17 @@ describe('Activity content in the preview and applied filters', () => {
         await flush();
         expect(visibleCards()).to.have.length(1);
         expect(get('.aff-count').textContent).to.include('1 of 1');
-        Object.defineProperty(picture, 'currentSrc', { value: 'https://example.org/dance.gif' });
+        Object.defineProperty(picture, 'currentSrc', { value: 'https://example.org/dance.gif', writable: true });
         picture.dispatchEvent(new window.Event('load'));
         await flush();
         expect(get('.aff-count').textContent).to.include('0 of 1');
         expect(visibleCards()).to.be.empty;
+
+        picture.currentSrc = 'https://example.org/broken.png';
+        picture.dispatchEvent(new window.Event('error'));
+        await flush();
+        expect(get('.aff-count').textContent).to.include('1 of 1');
+        expect(visibleCards()).to.have.length(1);
     });
 });
 

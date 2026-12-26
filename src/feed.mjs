@@ -291,6 +291,15 @@ export function watchFeed(window, settings, {
         }
     }
 
+    function recheckImage({ target }) {
+        const card = target.matches?.('img') && target.closest(ACTIVITY);
+
+        if (isCurrent() && card && inFeed(feed, card) && !target.closest('.reply-wrap')) {
+            filter([card]);
+            onChange?.();
+        }
+    }
+
     const observer = new window.MutationObserver(update);
 
     observer.observe(document.body, {
@@ -304,15 +313,8 @@ export function watchFeed(window, settings, {
     const { signal } = listeners;
 
     document.addEventListener('click', event => loader?.handleClick(event.target), { capture: true, signal });
-
-    document.addEventListener('load', ({ target }) => {
-        const card = target.matches?.('img') && target.closest(ACTIVITY);
-
-        if (isCurrent() && card && inFeed(feed, card) && !target.closest('.reply-wrap')) {
-            filter([card]);
-            onChange?.();
-        }
-    }, { capture: true, signal });
+    document.addEventListener('load', recheckImage, { capture: true, signal });
+    document.addEventListener('error', recheckImage, { capture: true, signal });
 
     const navigate = () => update([]);
     const updateScroll = () => loader?.updateScroll();

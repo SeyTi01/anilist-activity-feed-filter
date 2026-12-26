@@ -23,8 +23,16 @@ function connect(event) {
         }
     };
 
+    // The frame still receives paste when a tap moves focus from the field to its document.
+    function updateFocus() {
+        input.classList.toggle('focused', document.hasFocus());
+    }
+
+    window.addEventListener('focus', updateFocus, true);
+    window.addEventListener('blur', updateFocus, true);
     input.disabled = false;
     input.focus();
+    updateFocus();
     port.postMessage({ ready: true });
 }
 
