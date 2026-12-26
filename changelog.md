@@ -1,6 +1,6 @@
 # Changelog
 
-## Version 2.0.0-beta.8 (Preview)
+## Version 2.0.0 (Dec 26, 2026)
 
 **Before updating, save the full edited 1.x script from your userscript manager.** An update can replace your only copy. After updating, choose **Import 1.x settings** on AniList. A fresh download cannot recover personal edits. See the [migration and recovery guide](README.md#bring-your-settings-from-1x).
 
