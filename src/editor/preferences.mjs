@@ -15,13 +15,17 @@ function listFeeds(names) {
     return feedList.format(names.map(key => feedLabels[key]));
 }
 
-export function defaultsScope(settings) {
-    const names = feedNames.filter(key => settings.feeds[key].mode === 'default');
-
-    return names.length ? `Changes apply to ${listFeeds(names)}.` : 'No feeds use these rules. Choose Default in Preferences to use them on a feed.';
+function feedsUsingDefaults(settings) {
+    return listFeeds(feedNames.filter(key => settings.feeds[key].mode === 'default'));
 }
 
-export function changesText(saved, draft) {
+export function feedSummary(saved, draft, page) {
+    if (page === 'defaults') {
+        const feeds = feedsUsingDefaults(draft);
+
+        return feeds ? `Feeds using defaults · ${feeds}` : 'No feeds use these defaults.';
+    }
+
     const names = feedNames.filter(key => !saved
         ? draft.feeds[key].mode !== 'disabled' || draft.feeds[key].custom
         : !sameSettings(saved.feeds[key], draft.feeds[key]) || feedSettingsChanged(saved, draft, key));
@@ -82,7 +86,7 @@ export function feedScope(ui, draft, key, actions) {
             shared.remove();
         } else {
             description.textContent = custom;
-            scope.textContent = defaultsScope(draft);
+            scope.textContent = `Changes apply to ${feedsUsingDefaults(draft)}.`;
             edit.onclick = actions.editDefaults;
         }
     }

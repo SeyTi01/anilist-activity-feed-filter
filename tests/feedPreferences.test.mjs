@@ -68,14 +68,14 @@ describe('Choosing filters for each feed', () => {
         get('.aff-edit-defaults').focus();
         get('.aff-edit-defaults').click();
         expect(document.activeElement).to.equal(get('#aff-tab-defaults'));
-        expect(get('.aff-scope').textContent).to.equal('Changes apply to Home and Anime & manga Social.');
+        expect(get('.aff-changes').textContent).to.equal('Feeds using defaults · Home and Anime & manga Social');
         expect(get('.aff-feed-mode, .aff-copy-defaults')).to.be.null;
         check('GIFs');
         dom.selectTab('preferences');
         change('[aria-label="Home"]', 'custom');
         change('[aria-label="User profiles"]', 'default');
         dom.selectTab('defaults');
-        expect(get('.aff-scope').textContent).to.equal('Changes apply to User profiles and Anime & manga Social.');
+        expect(get('.aff-changes').textContent).to.equal('Feeds using defaults · User profiles and Anime & manga Social');
         check('No comments');
         expect(get('.aff-count').textContent).to.include('Home preview').and.to.include('2 of 3');
         expect(visibleCards()).to.have.length(3);
@@ -91,6 +91,25 @@ describe('Choosing filters for each feed', () => {
         expect(visibleCards()).to.have.length(1);
         navigate('/social');
         expect(visibleCards()).to.have.length(3);
+    });
+
+    it('keeps the same shared scope in both matching modes when Home has pending custom settings', () => {
+        dom = createEditorDom({ cards, initial: defaultSettings() });
+        const { open, get, check, change, selectTab } = dom;
+
+        open();
+        change(mode, 'custom');
+        selectTab('defaults');
+        expect(get('.aff-scope').textContent).to.equal('These rules apply to all feeds set to Default in Preferences.');
+
+        for (const choice of ['Hide matching', 'Only show matching', 'Hide matching']) {
+            check(choice);
+            expect(get('.aff-count').textContent).to.include('Home preview');
+            expect(get('.aff-changes').textContent).to.equal('Feeds using defaults · Anime & manga Social');
+        }
+
+        selectTab('preferences');
+        expect(get('.aff-changes').textContent).to.equal('Affected feeds · Home');
     });
 
     it('previews the current Home feed while editing and saving signed-out Home', async () => {
@@ -163,7 +182,7 @@ describe('Choosing filters for each feed', () => {
         dom.open('defaults');
         check('No comments');
         expect(get('.aff-primary').textContent).to.equal('Apply & resume');
-        expect(get('.aff-changes').textContent).to.equal('Affected feeds · Home and Anime & manga Social');
+        expect(get('.aff-changes').textContent).to.equal('Feeds using defaults · Home and Anime & manga Social');
         await apply();
         expect(get('.aff-state').textContent).to.equal('2 rules');
         expect(visibleCards()).to.have.length(1);
@@ -287,7 +306,7 @@ describe('Choosing filters for each feed', () => {
         navigate('/home');
         expect(visibleCards()).to.deep.equal([uncommented, text]);
         dom.open('defaults');
-        expect(get('.aff-scope').textContent).to.include('Changes apply to Home.');
+        expect(get('.aff-changes').textContent).to.equal('Feeds using defaults · Home');
         check('Text only');
         await apply();
         expect(visibleCards()).to.deep.equal([uncommented]);
