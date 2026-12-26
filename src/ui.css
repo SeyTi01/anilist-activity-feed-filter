@@ -141,8 +141,7 @@
     color: var(--aff-link);
 }
 
-.aff-active .aff-state,
-.aff-banner .aff-configure {
+.aff-active .aff-state {
     background: var(--aff-selected);
     color: var(--aff-link);
 }

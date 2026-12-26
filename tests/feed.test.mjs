@@ -3,23 +3,20 @@ import { convertLegacy, defaultSettings, watchFeed } from '../src/index.mjs';
 import { activities, feedHeading, createEditorDom, createFeedDom, image, emptyScroller, loadMore, markCopies, scroller, settings, textActivity } from './fixtures/index.mjs';
 
 describe('Feed lifecycle', () => {
-    it('ignores setup actions while the banner is off the page and re-enables them on remount', async () => {
+    it('retires the old Filters button and offers setup on the remounted feed', async () => {
         const { get, feed, flush, dispose } = createEditorDom();
 
         try {
-            const configure = get('.aff-configure');
-            const importSettings = get('.aff-import');
-            const later = get('.aff-later');
+            const open = get('.aff-open');
 
             feed.remove();
             await flush();
-            configure.click();
-            importSettings.click();
-            later.click();
+            open.click();
             expect(get('dialog')).to.be.null;
             get('.scroller').before(feed);
             await flush();
-            get('.aff-configure').click();
+            expect(get('.aff-banner')).to.be.null;
+            get('.aff-open').click();
             expect(get('dialog')).to.exist;
         } finally {
             dispose();

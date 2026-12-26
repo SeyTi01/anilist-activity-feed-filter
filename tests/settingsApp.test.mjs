@@ -69,7 +69,7 @@ describe('Applying manager preferences', () => {
             const before = new Map(manager.values);
 
             start(status === 'unavailable' ? { ...manager.api, setValue: undefined } : manager.api);
-            expect(!!get('.aff-configure')).to.equal(status === 'empty');
+            expect(get('.aff-banner')).to.be.null;
             expect(get('.aff-state').textContent).to.equal(status === 'empty' ? 'Set up' : 'Needs attention');
             expect(get('.aff-open').title).to.include(warning);
             manager.open();
@@ -145,15 +145,14 @@ describe('Applying manager preferences', () => {
         expect(dom.visibleCards()).to.have.length(1);
     });
 
-    it('distinguishes postponed setup from enabled automatic loading without any rules', async () => {
+    it('shows Set up only on Filters until saving defaults enables automatic loading without rules', async () => {
         start();
-        get('.aff-later').click();
-        expect(get('.aff-state').textContent).to.equal('Set up');
+        expect(get('.aff-open .aff-state').textContent).to.equal('Set up');
         expect(get('.aff-banner')).to.be.null;
         stop();
         start();
-        expect(get('.aff-later')).not.to.be.null;
-        get('.aff-configure').click();
+        expect(get('.aff-banner')).to.be.null;
+        editor.open();
         await editor.apply();
         expect(dom.document.activeElement).to.equal(get('.aff-open'));
         expect(get('.aff-state').textContent).to.include('0 rules').and.to.include('Auto-load');
