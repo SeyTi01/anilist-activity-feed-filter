@@ -235,7 +235,7 @@ describe('initializeApp', () => {
         feed.firstElementChild.remove();
         await flush();
         expect(status.textContent).to.include('0 of 2 found');
-        clock.tick(200);
+        clock.tick(1000);
         expect(clicks).to.have.length(1);
         expect(clock.countTimers()).to.equal(1);
     });

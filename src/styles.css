@@ -3,7 +3,7 @@ div.activity-entry[data-anilist-feed-filtered] {
 }
 
 .aff-feed-status,
-.aff-loading {
+.aff-loading:not([hidden]) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
